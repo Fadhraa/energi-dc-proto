@@ -661,7 +661,7 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
         title: "GridWatch: Notifikasi Aktif",
         body: `Peringatan otomatis aktif untuk batas total ${formatWatts(settingsRef.current.totalThresholdW)}.`,
         tag: "gridwatch-enabled",
-        url: "/",
+        url: "/dashboard",
       });
     } else if (perm === "denied") {
       pushToast({

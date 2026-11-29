@@ -230,6 +230,96 @@ export function CloseIcon({ size = 16, ...props }: IconProps) {
   );
 }
 
+export function ActivityWaveIcon({ size = 20, ...props }: IconProps) {
+  return (
+    <svg {...baseProps(size)} {...props}>
+      <path d="M3 12H7L9.5 5.5L14 18.5L16.5 12H21" />
+    </svg>
+  );
+}
+
+export function ToggleOutlineIcon({ size = 20, ...props }: IconProps) {
+  return (
+    <svg {...baseProps(size)} {...props}>
+      <rect x="3" y="7" width="18" height="10" rx="5" />
+      <circle cx="16" cy="12" r="2.5" />
+    </svg>
+  );
+}
+
+export function CpuIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...baseProps(size)} {...props}>
+      <rect x="7" y="7" width="10" height="10" rx="2" />
+      <path d="M9.5 3.5V7M14.5 3.5V7M9.5 17V20.5M14.5 17V20.5M3.5 9.5H7M3.5 14.5H7M17 9.5H20.5M17 14.5H20.5" />
+    </svg>
+  );
+}
+
+export function PowerSwitchIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...baseProps(size)} {...props}>
+      <path d="M12 3.5V11" />
+      <path d="M7.2 6.6A7.5 7.5 0 1 0 16.8 6.6" />
+    </svg>
+  );
+}
+
+export function CloudUploadIcon({ size = 20, ...props }: IconProps) {
+  return (
+    <svg {...baseProps(size)} {...props}>
+      <path d="M6.8 18.5H17.5A4.2 4.2 0 0 0 18 10.1A5.8 5.8 0 0 0 6.7 8.8A4.2 4.2 0 0 0 6.8 18.5Z" />
+      <path d="M12 15.5V10.5M9.5 12.8L12 10.3L14.5 12.8" />
+    </svg>
+  );
+}
+
+export function DatabaseIcon({ size = 20, ...props }: IconProps) {
+  return (
+    <svg {...baseProps(size)} {...props}>
+      <ellipse cx="12" cy="6" rx="7.5" ry="2.8" />
+      <path d="M4.5 6V12C4.5 13.5 7.9 14.8 12 14.8C16.1 14.8 19.5 13.5 19.5 12V6" />
+      <path d="M4.5 12V18C4.5 19.5 7.9 20.8 12 20.8C16.1 20.8 19.5 19.5 19.5 18V12" />
+    </svg>
+  );
+}
+
+export function SlidersIcon({ size = 20, ...props }: IconProps) {
+  return (
+    <svg {...baseProps(size)} {...props}>
+      <path d="M4 7H9M13 7H20M4 12H14M18 12H20M4 17H7M11 17H20" />
+      <circle cx="11" cy="7" r="2" />
+      <circle cx="16" cy="12" r="2" />
+      <circle cx="9" cy="17" r="2" />
+    </svg>
+  );
+}
+
+export function CheckCircleIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...baseProps(size)} {...props}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M8.5 12.2L10.8 14.5L15.8 9.5" />
+    </svg>
+  );
+}
+
+export function PlayOutlineIcon({ size = 16, ...props }: IconProps) {
+  return (
+    <svg {...baseProps(size)} {...props}>
+      <polygon points="8,6 18,12 8,18" />
+    </svg>
+  );
+}
+
+export function MenuIcon({ size = 22, ...props }: IconProps) {
+  return (
+    <svg {...baseProps(size)} {...props}>
+      <path d="M4 7H20M4 12H20M4 17H20" />
+    </svg>
+  );
+}
+
 export function ChannelTypeIcon({
   kind,
   size = 19,

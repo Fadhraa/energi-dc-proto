@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "GridWatch",
     description:
       "Pantau penggunaan energi rumah secara real-time, kontrol 4 kanal beban, dan terima notifikasi batas daya.",
-    start_url: "/",
+    start_url: "/dashboard",
     display: "standalone",
     orientation: "portrait-primary",
     background_color: "#F7F5EF",

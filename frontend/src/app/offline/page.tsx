@@ -28,7 +28,7 @@ export default function OfflinePage() {
             Coba Muat Ulang
           </button>
           <Link
-            href="/"
+            href="/dashboard"
             className="inline-flex min-h-[44px] items-center rounded-full border border-[#35462F]/25 bg-[#F7F5EF] px-5 text-[14px] font-semibold text-[#242821]"
           >
             Ke Dashboard

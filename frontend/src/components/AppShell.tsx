@@ -18,7 +18,7 @@ import {
 } from "./Icons";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Dashboard", icon: HomeIcon },
+  { href: "/dashboard", label: "Dashboard", icon: HomeIcon },
   { href: "/devices", label: "Perangkat", icon: BoltIcon },
   { href: "/history", label: "Riwayat", icon: ChartBarIcon },
   { href: "/alerts", label: "Peringatan", icon: BellIcon },
@@ -38,8 +38,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     promptInstallPwa,
   } = useGridWatchShell();
 
+  // Landing Page at root "/" uses its own editorial solid-cream layout (not glassmorphism AppShell)
+  if (pathname === "/") {
+    return <>{children}</>;
+  }
+
   const isNavActive = (href: string) => {
-    if (href === "/") return pathname === "/";
+    if (href === "/dashboard") return pathname === "/dashboard";
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
