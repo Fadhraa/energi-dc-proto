@@ -84,6 +84,81 @@ const BENEFITS = [
   "Akses cepat dari browser desktop maupun smartphone, kapan saja.",
 ];
 
+function BotanicalFlowerWatermark({ className = "" }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 240 240"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+    >
+      {/* Graceful Arched Stem */}
+      <path
+        d="M226 16C166 46 116 94 74 162"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+      {/* Paired Botanical Leaves */}
+      <path
+        d="M186 40C166 31 147 36 137 51C156 59 175 55 186 40Z"
+        stroke="currentColor"
+        strokeWidth="1.25"
+      />
+      <path
+        d="M156 64C136 55 117 60 107 75C126 83 145 79 156 64Z"
+        stroke="currentColor"
+        strokeWidth="1.25"
+      />
+      <path
+        d="M192 47C200 66 196 86 180 96C171 78 175 58 192 47Z"
+        stroke="currentColor"
+        strokeWidth="1.25"
+      />
+      <path
+        d="M134 102C142 121 138 141 122 151C113 133 117 113 134 102Z"
+        stroke="currentColor"
+        strokeWidth="1.25"
+      />
+      {/* Primary Delicate 5-Petal Blossom at Tip */}
+      <g transform="translate(70 166)" stroke="currentColor" strokeWidth="1.25">
+        <path d="M0 -4C-6 -14 -4 -26 0 -30C4 -26 6 -14 0 -4Z" />
+        <path d="M4 -2C14 -8 26 -5 30 0C25 5 14 6 4 -2Z" />
+        <path d="M3 4C11 13 10 25 5 29C0 25 -2 13 3 4Z" />
+        <path d="M-3 4C-12 12 -23 11 -27 6C-23 0 -12 -1 -3 4Z" />
+        <path d="M-4 -2C-15 -7 -22 -17 -19 -23C-12 -22 -5 -13 -4 -2Z" />
+        <circle cx="0" cy="0" r="4" />
+      </g>
+      {/* Secondary Small Blossom on Upper Branch */}
+      <path
+        d="M158 63C172 68 186 78 194 94"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+      />
+      <g
+        transform="translate(198 102) scale(0.65)"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      >
+        <path d="M0 -4C-6 -14 -4 -26 0 -30C4 -26 6 -14 0 -4Z" />
+        <path d="M4 -2C14 -8 26 -5 30 0C25 5 14 6 4 -2Z" />
+        <path d="M3 4C11 13 10 25 5 29C0 25 -2 13 3 4Z" />
+        <path d="M-3 4C-12 12 -23 11 -27 6C-23 0 -12 -1 -3 4Z" />
+        <path d="M-4 -2C-15 -7 -22 -17 -19 -23C-12 -22 -5 -13 -4 -2Z" />
+        <circle cx="0" cy="0" r="4" />
+      </g>
+      {/* Tiny Floral Bud */}
+      <path
+        d="M112 114C102 104 94 100 84 100C86 110 96 118 112 114Z"
+        stroke="currentColor"
+        strokeWidth="1.2"
+      />
+    </svg>
+  );
+}
+
 export default function LandingPage() {
   const { canInstallPwa, promptInstallPwa } = useGridWatchShell();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -224,38 +299,62 @@ export default function LandingPage() {
           className="grid grid-cols-1 overflow-hidden rounded-[28px] bg-[#7A8C6C] shadow-[0_20px_50px_rgba(36,40,33,0.1)] lg:grid-cols-12"
         >
           {/* Left Sage Editorial Column */}
-          <div className="relative flex flex-col justify-between p-7 sm:p-10 lg:col-span-6 lg:p-12">
-            {/* Subtle botanical line motif */}
-            <svg
+          <div className="relative z-10 flex flex-col justify-between overflow-hidden px-7 py-10 sm:px-11 sm:py-11 lg:col-span-6 lg:px-12 lg:py-12">
+            {/* Organic Paper Grain Overlay & Subtle Editorial Architectural Hairlines */}
+            <div
               aria-hidden="true"
-              viewBox="0 0 120 120"
-              fill="none"
-              className="pointer-events-none absolute top-4 right-4 h-28 w-28 text-[#F7F5EF]/15"
+              className="gw-paper-grain pointer-events-none absolute inset-0 z-0"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-0"
             >
-              <path
-                d="M20 100C30 60 64 26 105 18C98 58 66 90 20 100Z"
-                stroke="currentColor"
-                strokeWidth="1.5"
-              />
-              <path
-                d="M24 96L86 34"
-                stroke="currentColor"
-                strokeWidth="1.2"
-              />
-            </svg>
+              {/* Vertical editorial framing hairline */}
+              <div className="absolute top-0 bottom-0 left-7 hidden w-px bg-white/[0.14] sm:block" />
+              {/* Top & bottom horizontal framing hairlines */}
+              <div className="absolute top-6 right-0 left-0 h-px bg-white/[0.12]" />
+              <div className="absolute right-0 bottom-6 left-0 h-px bg-white/[0.12]" />
+            </div>
 
-            <div>
-              <p className="text-[11px] font-semibold tracking-[0.18em] text-[#E5ECE0] uppercase">
-                SMART HOME ENERGY MONITORING
-              </p>
-              <h1 className="font-serif-display mt-3 text-[36px] leading-[1.08] text-[#F7F5EF] sm:text-[48px]">
+            {/* Top-Right & Bottom-Right Mirrored Delicate Botanical Flower Line-Art Watermarks */}
+            <BotanicalFlowerWatermark className="pointer-events-none absolute -top-5 -right-5 z-0 h-52 w-52 select-none text-[#F7F5EF]/[0.15] sm:h-[220px] sm:w-[220px]" />
+            <BotanicalFlowerWatermark className="pointer-events-none absolute -right-5 -bottom-5 z-0 h-52 w-52 -scale-y-100 select-none text-[#F7F5EF]/[0.15] sm:h-[220px] sm:w-[220px]" />
+
+            <div className="relative z-10 pt-2">
+              <div className="flex items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-[1.5px] w-5 bg-[#F7F5EF]/75"
+                />
+                <p className="text-[11px] font-semibold tracking-[0.18em] text-[#E5ECE0] uppercase">
+                  SMART HOME ENERGY MONITORING
+                </p>
+              </div>
+              <h1 className="font-serif-display mt-3.5 text-[36px] leading-[1.08] text-[#F7F5EF] sm:text-[48px]">
                 Pantau &amp; Kelola
                 <br />
                 Energi Rumah
                 <br />
-                Secara <em className="italic">Cerdas.</em>
+                Secara{" "}
+                <span className="relative inline-block pr-1 italic">
+                  Cerdas.
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 180 14"
+                    fill="none"
+                    preserveAspectRatio="none"
+                    className="pointer-events-none absolute -bottom-1.5 left-0 h-3 w-full"
+                  >
+                    <path
+                      d="M3 10.5C48 4 128 3.2 177 8.5"
+                      stroke="#D14A34"
+                      strokeWidth="3.6"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </span>
               </h1>
-              <p className="mt-4 max-w-md text-[15px] leading-relaxed text-[#EFF3EA]">
+              <p className="mt-5 max-w-md text-[15px] leading-relaxed text-[#EFF3EA]">
                 GridWatch membantu memantau konsumsi listrik, mengontrol
                 perangkat, dan menjaga efisiensi energi rumah modern Anda kapan
                 saja, di mana saja.
@@ -279,7 +378,7 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <div className="mt-9 grid grid-cols-3 gap-3 border-t border-white/20 pt-5 text-[#F7F5EF]">
+            <div className="relative z-10 mt-9 grid grid-cols-3 gap-3 border-t border-white/20 pt-5 text-[#F7F5EF]">
               <div className="flex items-center gap-2">
                 <BoltIcon size={18} className="shrink-0 text-[#E5ECE0]" />
                 <span className="text-[12px] leading-tight font-medium">
@@ -316,10 +415,6 @@ export default function LandingPage() {
               height={900}
               fetchPriority="high"
               className="absolute inset-0 h-full w-full object-cover object-right"
-            />
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-r from-[#7A8C6C]/35 via-transparent to-transparent"
             />
 
             {/* Floating Solid Cream Metric Preview Card */}
@@ -490,154 +585,32 @@ export default function LandingPage() {
           <div className="lg:col-span-8">
             <div className="relative overflow-hidden rounded-[28px] bg-[#E7E5DA] px-5 pt-7 pb-6 sm:px-8 sm:pt-9 sm:pb-8">
               <div className="relative mx-auto flex max-w-[640px] items-end justify-center">
-                {/* Laptop Frame */}
-                <div className="w-full max-w-[500px] sm:mr-14">
-                  <div className="overflow-hidden rounded-t-[16px] border-[6px] border-[#262A24] bg-[#F7F5EF] shadow-lg">
-                    <div className="grid grid-cols-12">
-                      {/* Mini Sidebar */}
-                      <div className="col-span-3 hidden bg-[#6F8262] p-3 text-[#F7F5EF] sm:block">
-                        <div className="flex items-center gap-1.5 text-[11px] font-semibold">
-                          <LeafLogoIcon size={13} className="text-[#F7F5EF]" />
-                          <span className="font-serif-display">GridWatch</span>
-                        </div>
-                        <div className="mt-3 space-y-1 text-[9px]">
-                          <div className="rounded-md bg-[#F7F5EF] px-2 py-1 font-semibold text-[#35462F]">
-                            Dashboard
-                          </div>
-                          <div className="px-2 py-1 text-[#F7F5EF]/80">
-                            Perangkat
-                          </div>
-                          <div className="px-2 py-1 text-[#F7F5EF]/80">
-                            Riwayat
-                          </div>
-                          <div className="px-2 py-1 text-[#F7F5EF]/80">
-                            Pengaturan
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Mini Dashboard Content */}
-                      <div className="col-span-12 p-3.5 sm:col-span-9 sm:p-4">
-                        <p className="font-serif-display text-[14px] text-[#242821]">
-                          Halo, <em className="italic">Rumah Modern</em>
-                        </p>
-                        <div className="mt-2.5 grid grid-cols-3 gap-2">
-                          <div className="rounded-xl border border-[#242821]/8 bg-white p-2">
-                            <p className="text-[8px] text-[#5E655A]">
-                              Total Daya
-                            </p>
-                            <p className="tabular-nums text-[12px] font-bold text-[#242821]">
-                              542 W
-                            </p>
-                          </div>
-                          <div className="rounded-xl border border-[#242821]/8 bg-white p-2">
-                            <p className="text-[8px] text-[#5E655A]">
-                              Energi Hari Ini
-                            </p>
-                            <p className="tabular-nums text-[12px] font-bold text-[#242821]">
-                              2,48 kWh
-                            </p>
-                          </div>
-                          <div className="rounded-xl border border-[#242821]/8 bg-white p-2">
-                            <p className="text-[8px] text-[#5E655A]">
-                              Kanal Aktif
-                            </p>
-                            <p className="tabular-nums text-[12px] font-bold text-[#242821]">
-                              3 / 4
-                            </p>
-                          </div>
-                        </div>
-
-                        {/* Mini Smooth SVG Chart */}
-                        <div className="mt-2.5 rounded-xl border border-[#242821]/8 bg-white p-2.5">
-                          <p className="text-[9px] font-semibold text-[#242821]">
-                            Penggunaan Daya (W)
-                          </p>
-                          <svg
-                            viewBox="0 0 240 72"
-                            className="mt-1.5 h-[62px] w-full"
-                            aria-hidden="true"
-                          >
-                            <defs>
-                              <linearGradient
-                                id="landingMiniFill"
-                                x1="0"
-                                y1="0"
-                                x2="0"
-                                y2="1"
-                              >
-                                <stop
-                                  offset="0%"
-                                  stopColor="#7A8C6C"
-                                  stopOpacity="0.35"
-                                />
-                                <stop
-                                  offset="100%"
-                                  stopColor="#7A8C6C"
-                                  stopOpacity="0.02"
-                                />
-                              </linearGradient>
-                            </defs>
-                            <path
-                              d="M0 54 Q30 46 55 48 T115 36 T175 20 T240 28 L240 72 L0 72 Z"
-                              fill="url(#landingMiniFill)"
-                            />
-                            <path
-                              d="M0 54 Q30 46 55 48 T115 36 T175 20 T240 28"
-                              fill="none"
-                              stroke="#526B42"
-                              strokeWidth="2.2"
-                            />
-                            <circle
-                              cx="175"
-                              cy="20"
-                              r="3.2"
-                              fill="#F7F5EF"
-                              stroke="#526B42"
-                              strokeWidth="2"
-                            />
-                          </svg>
-                        </div>
-                      </div>
-                    </div>
+                {/* Laptop Frame with Real Dashboard Screenshot */}
+                <div className="w-full max-w-[540px] sm:mr-14">
+                  <div className="overflow-hidden rounded-t-[16px] border-[6px] border-[#262A24] bg-[#262A24] shadow-lg">
+                    <img
+                      src="/images/dashboard-preview.jpg"
+                      alt="Pratinjau tampilan Dashboard GridWatch di layar laptop"
+                      width={1024}
+                      height={492}
+                      loading="lazy"
+                      className="block h-auto w-full object-cover"
+                    />
                   </div>
                   {/* Laptop Base Lip */}
                   <div className="mx-[-4%] h-2.5 rounded-b-full bg-gradient-to-b from-[#D2D4CE] to-[#B7BAB2]" />
                 </div>
 
-                {/* Overlapping Smartphone Frame */}
-                <div className="hidden w-[158px] shrink-0 overflow-hidden rounded-[24px] border-[5px] border-[#262A24] bg-[#F7F5EF] p-3 shadow-xl sm:absolute sm:right-0 sm:bottom-0 sm:block">
-                  <div className="mb-2 flex items-center justify-center gap-1 text-[10px] font-semibold text-[#242821]">
-                    <LeafLogoIcon size={12} className="text-[#526B42]" />
-                    <span className="font-serif-display">GridWatch</span>
-                  </div>
-                  <div className="space-y-1.5">
-                    {[
-                      { ch: "Kanal 1", w: "120 W", on: true },
-                      { ch: "Kanal 2", w: "86 W", on: true },
-                      { ch: "Kanal 3", w: "336 W", on: true },
-                      { ch: "Kanal 4", w: "0 W", on: false },
-                    ].map((row) => (
-                      <div
-                        key={row.ch}
-                        className="flex items-center justify-between rounded-xl border border-[#242821]/8 bg-white px-2 py-1.5"
-                      >
-                        <div>
-                          <p className="text-[8px] text-[#5E655A]">{row.ch}</p>
-                          <p className="tabular-nums text-[10px] font-bold text-[#242821]">
-                            {row.w}
-                          </p>
-                        </div>
-                        <span
-                          className={`inline-flex h-4 w-7 items-center rounded-full p-0.5 ${
-                            row.on ? "justify-end bg-[#5E7A4B]" : "bg-[#D6D2C8]"
-                          }`}
-                        >
-                          <span className="h-3 w-3 rounded-full bg-white" />
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                {/* Overlapping Smartphone Frame with Real Mobile Dashboard Screenshot */}
+                <div className="hidden w-[168px] shrink-0 overflow-hidden rounded-[22px] border-[5px] border-[#262A24] bg-[#262A24] shadow-xl sm:absolute sm:right-0 sm:bottom-0 sm:block">
+                  <img
+                    src="/images/dashboard-mobile-preview.jpg"
+                    alt="Pratinjau tampilan Dashboard GridWatch di layar smartphone"
+                    width={480}
+                    height={595}
+                    loading="lazy"
+                    className="block h-auto w-full object-cover"
+                  />
                 </div>
               </div>
             </div>
@@ -698,12 +671,12 @@ export default function LandingPage() {
         >
           <div className="overflow-hidden rounded-[24px] lg:col-span-6">
             <img
-              src="/images/bg-interior.jpg"
+              src="/images/manfaat-interior.jpg"
               alt="Suasana ruang keluarga rumah modern dengan pencahayaan hangat"
-              width={1600}
-              height={900}
+              width={1200}
+              height={400}
               loading="lazy"
-              className="aspect-[16/10] w-full object-cover object-[80%_center]"
+              className="aspect-[16/9] w-full object-cover object-center"
             />
           </div>
 
