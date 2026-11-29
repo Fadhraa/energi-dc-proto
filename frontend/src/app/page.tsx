@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useGridWatchShell } from "@/context/GridWatchContext";
+import { Reveal } from "@/components/Reveal";
 import {
   ActivityWaveIcon,
   ArrowRightIcon,
@@ -173,7 +174,7 @@ export default function LandingPage() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#F7F5EF] text-[#242821]">
+    <div className="min-h-[100dvh] w-full overflow-x-clip bg-[#F7F5EF] text-[#242821]">
       {/* Sticky Top Navbar */}
       <header className="sticky top-0 z-40 border-b border-[#242821]/8 bg-[#F7F5EF]/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-[1160px] items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
@@ -321,7 +322,10 @@ export default function LandingPage() {
             <BotanicalFlowerWatermark className="pointer-events-none absolute -right-5 -bottom-5 z-0 h-52 w-52 -scale-y-100 select-none text-[#F7F5EF]/[0.15] sm:h-[220px] sm:w-[220px]" />
 
             <div className="relative z-10 pt-2">
-              <div className="flex items-center gap-2.5">
+              <div
+                className="gw-hero-enter flex items-center gap-2.5"
+                style={{ animationDelay: "40ms" }}
+              >
                 <span
                   aria-hidden="true"
                   className="inline-block h-[1.5px] w-5 bg-[#F7F5EF]/75"
@@ -330,7 +334,10 @@ export default function LandingPage() {
                   SMART HOME ENERGY MONITORING
                 </p>
               </div>
-              <h1 className="font-serif-display mt-3.5 text-[36px] leading-[1.08] text-[#F7F5EF] sm:text-[48px]">
+              <h1
+                className="gw-hero-enter font-serif-display mt-3.5 text-[36px] leading-[1.08] text-[#F7F5EF] sm:text-[48px]"
+                style={{ animationDelay: "110ms" }}
+              >
                 Pantau &amp; Kelola
                 <br />
                 Energi Rumah
@@ -350,17 +357,24 @@ export default function LandingPage() {
                       stroke="#D14A34"
                       strokeWidth="3.6"
                       strokeLinecap="round"
+                      className="gw-draw-underline"
                     />
                   </svg>
                 </span>
               </h1>
-              <p className="mt-5 max-w-md text-[15px] leading-relaxed text-[#EFF3EA]">
+              <p
+                className="gw-hero-enter mt-5 max-w-md text-[15px] leading-relaxed text-[#EFF3EA]"
+                style={{ animationDelay: "200ms" }}
+              >
                 GridWatch membantu memantau konsumsi listrik, mengontrol
                 perangkat, dan menjaga efisiensi energi rumah modern Anda kapan
                 saja, di mana saja.
               </p>
 
-              <div className="mt-7 flex flex-wrap items-center gap-3">
+              <div
+                className="gw-hero-enter mt-7 flex flex-wrap items-center gap-3"
+                style={{ animationDelay: "280ms" }}
+              >
                 <Link
                   href="/dashboard"
                   className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-[#D14A34] px-6 text-[14px] font-semibold text-[#F7F5EF] shadow-sm transition-colors hover:bg-[#BC3F2B]"
@@ -378,7 +392,10 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <div className="relative z-10 mt-9 grid grid-cols-3 gap-3 border-t border-white/20 pt-5 text-[#F7F5EF]">
+            <div
+              className="gw-hero-enter relative z-10 mt-9 grid grid-cols-3 gap-3 border-t border-white/20 pt-5 text-[#F7F5EF]"
+              style={{ animationDelay: "360ms" }}
+            >
               <div className="flex items-center gap-2">
                 <BoltIcon size={18} className="shrink-0 text-[#E5ECE0]" />
                 <span className="text-[12px] leading-tight font-medium">
@@ -418,7 +435,10 @@ export default function LandingPage() {
             />
 
             {/* Floating Solid Cream Metric Preview Card */}
-            <div className="relative z-10 w-full max-w-[340px] rounded-[22px] border border-white/80 bg-[#F7F5EF]/95 p-5 shadow-[0_20px_48px_rgba(31,41,26,0.22)] sm:p-6">
+            <div
+              className="gw-hero-enter relative z-10 w-full max-w-[340px] rounded-[22px] border border-white/80 bg-[#F7F5EF]/95 p-5 shadow-[0_20px_48px_rgba(31,41,26,0.22)] sm:p-6"
+              style={{ animationDelay: "220ms" }}
+            >
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[14px] font-semibold text-[#242821]">
                   Penggunaan Hari Ini
@@ -451,10 +471,13 @@ export default function LandingPage() {
                     className="flex flex-1 flex-col items-center justify-end gap-1.5"
                   >
                     <div
-                      className={`w-full max-w-[12px] rounded-t-sm ${
+                      className={`gw-bar-grow w-full max-w-[12px] rounded-t-sm ${
                         bar.accent ? "bg-[#7A8C6C]" : "bg-[#B7C3AA]"
                       }`}
-                      style={{ height: `${Math.round((bar.h / 100) * 68)}px` }}
+                      style={{
+                        height: `${Math.round((bar.h / 100) * 68)}px`,
+                        animationDelay: `${360 + idx * 35}ms`,
+                      }}
                     />
                     <span className="h-3 text-[9px] font-medium text-[#5E655A]">
                       {bar.label}
@@ -472,7 +495,10 @@ export default function LandingPage() {
           aria-label="Fitur Utama"
           className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12"
         >
-          <div className="lg:col-span-4 lg:border-r lg:border-[#242821]/10 lg:pr-8">
+          <Reveal
+            variant="left"
+            className="lg:col-span-4 lg:border-r lg:border-[#242821]/10 lg:pr-8"
+          >
             <p className="text-[11px] font-semibold tracking-[0.16em] text-[#5E655A] uppercase">
               FITUR UTAMA
             </p>
@@ -480,77 +506,81 @@ export default function LandingPage() {
               Solusi Lengkap Monitoring Energi{" "}
               <em className="italic text-[#526B42]">Rumah Modern.</em>
             </h2>
-          </div>
+          </Reveal>
 
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:col-span-8 lg:grid-cols-4">
-            {FEATURES.map((feat) => {
+            {FEATURES.map((feat, idx) => {
               const Icon = feat.icon;
               return (
-                <article key={feat.title} className="space-y-2.5">
-                  <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EAE8DE] text-[#526B42]">
-                    <Icon size={21} />
-                  </span>
-                  <h3 className="text-[15px] font-semibold text-[#242821]">
-                    {feat.title}
-                  </h3>
-                  <p className="text-[13px] leading-relaxed text-[#5E655A]">
-                    {feat.desc}
-                  </p>
-                </article>
+                <Reveal key={feat.title} delayMs={idx * 80}>
+                  <article className="space-y-2.5">
+                    <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EAE8DE] text-[#526B42]">
+                      <Icon size={21} />
+                    </span>
+                    <h3 className="text-[15px] font-semibold text-[#242821]">
+                      {feat.title}
+                    </h3>
+                    <p className="text-[13px] leading-relaxed text-[#5E655A]">
+                      {feat.desc}
+                    </p>
+                  </article>
+                </Reveal>
               );
             })}
           </div>
         </section>
 
         {/* 3. SISTEM GRIDWATCH — HARDWARE BOX */}
-        <section
-          aria-label="Sistem Hardware GridWatch"
-          className="grid grid-cols-1 overflow-hidden rounded-[28px] bg-[#EFECE3] lg:grid-cols-12"
-        >
-          <div className="relative min-h-[240px] sm:min-h-[280px] lg:col-span-5">
-            <img
-              src="/images/hardware-box.jpg"
-              alt="Perangkat hub pintar GridWatch berbasis ESP32 di atas meja kayu"
-              width={1024}
-              height={640}
-              loading="lazy"
-              className="h-full w-full object-cover object-center"
-            />
-          </div>
+        <Reveal variant="scale">
+          <section
+            aria-label="Sistem Hardware GridWatch"
+            className="grid grid-cols-1 overflow-hidden rounded-[28px] bg-[#EFECE3] lg:grid-cols-12"
+          >
+            <div className="relative min-h-[240px] sm:min-h-[280px] lg:col-span-5">
+              <img
+                src="/images/hardware-box.jpg"
+                alt="Perangkat hub pintar GridWatch berbasis ESP32 di atas meja kayu"
+                width={1024}
+                height={640}
+                loading="lazy"
+                className="h-full w-full object-cover object-center"
+              />
+            </div>
 
-          <div className="flex flex-col justify-center p-7 sm:p-10 lg:col-span-7">
-            <p className="text-[11px] font-semibold tracking-[0.16em] text-[#5E655A] uppercase">
-              SISTEM GRIDWATCH
-            </p>
-            <h2 className="font-serif-display mt-2 text-[30px] leading-tight text-[#242821] sm:text-[36px]">
-              Satu Perangkat, Empat Kanal.
-            </h2>
-            <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-[#5E655A]">
-              GridWatch menggunakan 1 unit ESP32 dengan 4 sensor INA219 untuk
-              memantau konsumsi daya di empat beban perangkat sekaligus, lengkap
-              dengan kontrol relay dan tampilan layar TFT.
-            </p>
+            <div className="flex flex-col justify-center p-7 sm:p-10 lg:col-span-7">
+              <p className="text-[11px] font-semibold tracking-[0.16em] text-[#5E655A] uppercase">
+                SISTEM GRIDWATCH
+              </p>
+              <h2 className="font-serif-display mt-2 text-[30px] leading-tight text-[#242821] sm:text-[36px]">
+                Satu Perangkat, Empat Kanal.
+              </h2>
+              <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-[#5E655A]">
+                GridWatch menggunakan 1 unit ESP32 dengan 4 sensor INA219 untuk
+                memantau konsumsi daya di empat beban perangkat sekaligus, lengkap
+                dengan kontrol relay dan tampilan layar TFT.
+              </p>
 
-            <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              <div className="flex items-center gap-2 rounded-xl border border-[#242821]/8 bg-[#F7F5EF] px-3.5 py-2.5 text-[13px] font-semibold text-[#242821]">
-                <CpuIcon size={17} className="shrink-0 text-[#526B42]" />
-                <span>ESP32</span>
-              </div>
-              <div className="flex items-center gap-2 rounded-xl border border-[#242821]/8 bg-[#F7F5EF] px-3.5 py-2.5 text-[13px] font-semibold text-[#242821]">
-                <LayersIcon size={17} className="shrink-0 text-[#526B42]" />
-                <span>4× INA219</span>
-              </div>
-              <div className="flex items-center gap-2 rounded-xl border border-[#242821]/8 bg-[#F7F5EF] px-3.5 py-2.5 text-[13px] font-semibold text-[#242821]">
-                <PowerSwitchIcon size={17} className="shrink-0 text-[#526B42]" />
-                <span>4× Relay</span>
-              </div>
-              <div className="flex items-center gap-2 rounded-xl border border-[#242821]/8 bg-[#F7F5EF] px-3.5 py-2.5 text-[13px] font-semibold text-[#242821]">
-                <MonitorIcon size={17} className="shrink-0 text-[#526B42]" />
-                <span>TFT Display</span>
+              <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <div className="flex items-center gap-2 rounded-xl border border-[#242821]/8 bg-[#F7F5EF] px-3.5 py-2.5 text-[13px] font-semibold text-[#242821]">
+                  <CpuIcon size={17} className="shrink-0 text-[#526B42]" />
+                  <span>ESP32</span>
+                </div>
+                <div className="flex items-center gap-2 rounded-xl border border-[#242821]/8 bg-[#F7F5EF] px-3.5 py-2.5 text-[13px] font-semibold text-[#242821]">
+                  <LayersIcon size={17} className="shrink-0 text-[#526B42]" />
+                  <span>4× INA219</span>
+                </div>
+                <div className="flex items-center gap-2 rounded-xl border border-[#242821]/8 bg-[#F7F5EF] px-3.5 py-2.5 text-[13px] font-semibold text-[#242821]">
+                  <PowerSwitchIcon size={17} className="shrink-0 text-[#526B42]" />
+                  <span>4× Relay</span>
+                </div>
+                <div className="flex items-center gap-2 rounded-xl border border-[#242821]/8 bg-[#F7F5EF] px-3.5 py-2.5 text-[13px] font-semibold text-[#242821]">
+                  <MonitorIcon size={17} className="shrink-0 text-[#526B42]" />
+                  <span>TFT Display</span>
+                </div>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
+        </Reveal>
 
         {/* 4. DASHBOARD PREVIEW (LAPTOP + SMARTPHONE MOCKUP) */}
         <section
@@ -558,7 +588,7 @@ export default function LandingPage() {
           aria-label="Pratinjau Dashboard Desktop dan Mobile"
           className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12"
         >
-          <div className="lg:col-span-4">
+          <Reveal variant="left" className="lg:col-span-4">
             <p className="text-[11px] font-semibold tracking-[0.16em] text-[#5E655A] uppercase">
               DASHBOARD
             </p>
@@ -579,14 +609,18 @@ export default function LandingPage() {
                 <ArrowRightIcon size={16} />
               </Link>
             </div>
-          </div>
+          </Reveal>
 
           {/* Crafted Crisp Laptop + Phone UI Preview */}
           <div className="lg:col-span-8">
             <div className="relative overflow-hidden rounded-[28px] bg-[#E7E5DA] px-5 pt-7 pb-6 sm:px-8 sm:pt-9 sm:pb-8">
               <div className="relative mx-auto flex max-w-[640px] items-end justify-center">
                 {/* Laptop Frame with Real Dashboard Screenshot */}
-                <div className="w-full max-w-[540px] sm:mr-14">
+                <Reveal
+                  variant="scale"
+                  delayMs={80}
+                  className="w-full max-w-[540px] sm:mr-14"
+                >
                   <div className="overflow-hidden rounded-t-[16px] border-[6px] border-[#262A24] bg-[#262A24] shadow-lg">
                     <img
                       src="/images/dashboard-preview.jpg"
@@ -599,10 +633,14 @@ export default function LandingPage() {
                   </div>
                   {/* Laptop Base Lip */}
                   <div className="mx-[-4%] h-2.5 rounded-b-full bg-gradient-to-b from-[#D2D4CE] to-[#B7BAB2]" />
-                </div>
+                </Reveal>
 
                 {/* Overlapping Smartphone Frame with Real Mobile Dashboard Screenshot */}
-                <div className="hidden w-[168px] shrink-0 overflow-hidden rounded-[22px] border-[5px] border-[#262A24] bg-[#262A24] shadow-xl sm:absolute sm:right-0 sm:bottom-0 sm:block">
+                <Reveal
+                  variant="right"
+                  delayMs={220}
+                  className="hidden w-[168px] shrink-0 overflow-hidden rounded-[22px] border-[5px] border-[#262A24] bg-[#262A24] shadow-xl sm:absolute sm:right-0 sm:bottom-0 sm:block"
+                >
                   <img
                     src="/images/dashboard-mobile-preview.jpg"
                     alt="Pratinjau tampilan Dashboard GridWatch di layar smartphone"
@@ -611,7 +649,7 @@ export default function LandingPage() {
                     loading="lazy"
                     className="block h-auto w-full object-cover"
                   />
-                </div>
+                </Reveal>
               </div>
             </div>
           </div>
@@ -623,41 +661,40 @@ export default function LandingPage() {
           aria-label="Cara Kerja GridWatch"
           className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12"
         >
-          <div className="lg:col-span-4">
+          <Reveal variant="left" className="lg:col-span-4">
             <p className="text-[11px] font-semibold tracking-[0.16em] text-[#5E655A] uppercase">
               CARA KERJA
             </p>
             <h2 className="font-serif-display mt-2 text-[30px] leading-[1.15] text-[#242821] sm:text-[34px]">
               Proses yang Sederhana, Hasil yang Maksimal.
             </h2>
-          </div>
+          </Reveal>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:col-span-8 lg:grid-cols-5">
             {WORKFLOW_STEPS.map((step, index) => {
               const Icon = step.icon;
               return (
-                <div
-                  key={step.title}
-                  className="relative flex flex-col items-center rounded-2xl border border-[#242821]/8 bg-[#EFECE3]/75 px-3 py-4 text-center"
-                >
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#F7F5EF] text-[#526B42] shadow-2xs">
-                    <Icon size={19} />
-                  </span>
-                  <p className="mt-2.5 text-[12px] font-semibold leading-snug text-[#242821]">
-                    {step.title}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-[#5E655A]">
-                    {step.sub}
-                  </p>
-                  {index < WORKFLOW_STEPS.length - 1 && (
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute top-1/2 -right-2.5 z-10 hidden -translate-y-1/2 text-[#526B42] lg:inline-flex"
-                    >
-                      <ArrowRightIcon size={14} />
+                <Reveal key={step.title} delayMs={index * 75} className="h-full">
+                  <div className="relative flex h-full flex-col items-center rounded-2xl border border-[#242821]/8 bg-[#EFECE3]/75 px-3 py-4 text-center">
+                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#F7F5EF] text-[#526B42] shadow-2xs">
+                      <Icon size={19} />
                     </span>
-                  )}
-                </div>
+                    <p className="mt-2.5 text-[12px] font-semibold leading-snug text-[#242821]">
+                      {step.title}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[#5E655A]">
+                      {step.sub}
+                    </p>
+                    {index < WORKFLOW_STEPS.length - 1 && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-1/2 -right-2.5 z-10 hidden -translate-y-1/2 text-[#526B42] lg:inline-flex"
+                      >
+                        <ArrowRightIcon size={14} />
+                      </span>
+                    )}
+                  </div>
+                </Reveal>
               );
             })}
           </div>
@@ -669,7 +706,10 @@ export default function LandingPage() {
           aria-label="Manfaat GridWatch"
           className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12"
         >
-          <div className="overflow-hidden rounded-[24px] lg:col-span-6">
+          <Reveal
+            variant="left"
+            className="overflow-hidden rounded-[24px] lg:col-span-6"
+          >
             <img
               src="/images/manfaat-interior.jpg"
               alt="Suasana ruang keluarga rumah modern dengan pencahayaan hangat"
@@ -678,9 +718,9 @@ export default function LandingPage() {
               loading="lazy"
               className="aspect-[16/9] w-full object-cover object-center"
             />
-          </div>
+          </Reveal>
 
-          <div className="lg:col-span-6 lg:pl-4">
+          <Reveal variant="right" delayMs={100} className="lg:col-span-6 lg:pl-4">
             <p className="text-[11px] font-semibold tracking-[0.16em] text-[#5E655A] uppercase">
               MANFAAT GRIDWATCH
             </p>
@@ -703,14 +743,15 @@ export default function LandingPage() {
                 </li>
               ))}
             </ul>
-          </div>
+          </Reveal>
         </section>
 
         {/* 7. PWA INSTALL BANNER */}
-        <section
-          aria-label="Pasang Aplikasi PWA GridWatch"
-          className="rounded-[24px] bg-[#7A8C6C] px-6 py-6 text-[#F7F5EF] sm:px-8 sm:py-7"
-        >
+        <Reveal variant="scale">
+          <section
+            aria-label="Pasang Aplikasi PWA GridWatch"
+            className="rounded-[24px] bg-[#7A8C6C] px-6 py-6 text-[#F7F5EF] sm:px-8 sm:py-7"
+          >
           <div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
             <div className="flex items-center gap-4">
               <span className="inline-flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-[#F7F5EF] text-[#526B42] shadow-xs">
@@ -747,7 +788,8 @@ export default function LandingPage() {
               dan di Safari iOS pilih <strong>Share → Add to Home Screen</strong>.
             </p>
           )}
-        </section>
+          </section>
+        </Reveal>
       </main>
 
       {/* 8. EDITORIAL FOOTER */}

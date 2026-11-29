@@ -49,7 +49,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="relative min-h-[100dvh] w-full">
+    <div className="relative min-h-[100dvh] w-full overflow-x-clip">
       {/* Persistent Interior Backdrop (locked to 100lvh on mobile so address-bar scroll never shifts crop) */}
       <div
         className="pointer-events-none fixed top-0 left-0 -z-10 h-[100lvh] w-full overflow-hidden md:inset-0 md:h-auto"

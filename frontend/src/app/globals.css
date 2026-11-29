@@ -87,11 +87,12 @@
     color: var(--gw-ink);
     background-color: #d8dccf;
     -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
   }
 
   body {
     min-height: 100dvh;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   a[href],
@@ -233,6 +234,82 @@
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E");
 }
 
+/* Landing Page Entrance & Scroll-Reveal Animations (GPU-only transform + opacity) */
+@keyframes gwHeroRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes gwDrawUnderline {
+  from {
+    stroke-dashoffset: 200;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes gwBarGrow {
+  from {
+    opacity: 0.15;
+    transform: scaleY(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+.gw-hero-enter {
+  opacity: 0;
+  animation: gwHeroRise 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.gw-draw-underline {
+  stroke-dasharray: 200;
+  stroke-dashoffset: 200;
+  animation: gwDrawUnderline 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.45s forwards;
+}
+
+.gw-bar-grow {
+  transform-origin: bottom;
+  transform: scaleY(0);
+  animation: gwBarGrow 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.gw-reveal {
+  opacity: 0;
+  transform: translate3d(0, 30px, 0);
+  transition:
+    opacity 0.68s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.gw-reveal--left {
+  transform: translate3d(-28px, 0, 0);
+}
+
+.gw-reveal--right {
+  transform: translate3d(28px, 0, 0);
+}
+
+.gw-reveal--scale {
+  transform: translate3d(0, 22px, 0) scale(0.96);
+}
+
+.gw-reveal.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  will-change: auto;
+}
+
 @supports not (backdrop-filter: blur(1px)) {
   .gw-sidebar {
     background: rgba(74, 88, 63, 0.94);
@@ -254,13 +331,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+  html {
+    scroll-behavior: auto;
   }
 }
