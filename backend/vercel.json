@@ -4,5 +4,15 @@
   "buildCommand": "npm run typecheck",
   "outputDirectory": ".",
   "functions": { "api/index.ts": { "maxDuration": 15 } },
-  "rewrites": [{ "source": "/api/:endpoint*", "destination": "/api/index?endpoint=:endpoint*" }]
+  "rewrites": [{ "source": "/api/:endpoint*", "destination": "/api/index?endpoint=:endpoint*" }],
+  "headers": [
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        { "key": "Access-Control-Allow-Origin", "value": "https://gridwatch-frontend-omega.vercel.app" },
+        { "key": "Access-Control-Allow-Methods", "value": "GET, POST, PUT, OPTIONS" },
+        { "key": "Access-Control-Allow-Headers", "value": "Content-Type, Authorization, X-Device-Token" }
+      ]
+    }
+  ]
 }
