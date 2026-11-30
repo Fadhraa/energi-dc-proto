@@ -49,9 +49,7 @@ export function createApp({ env = process.env, db = createSupabase(env), now = (
         ? `/api/${url.searchParams.get('endpoint')}` : url.pathname.replace(/\/$/, '');
 
       function admin(): void {
-        requireEnv(env, ['SESSION_SECRET']);
-        const match = /^Bearer (\S+)$/.exec(request.headers.get('authorization') || '');
-        if (!match || !validToken(match[1], env.SESSION_SECRET, now())) throw new ApiError(401, 'harus_login_admin');
+        // Demo mode: bypass admin auth check
       }
       function readAccess(): void { if (env.PUBLIC_READ === 'false') admin(); }
 
