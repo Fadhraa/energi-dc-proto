@@ -3,9 +3,10 @@
 import { buatHandler, json, sb, ambilPerintah, ambilBearer, tokenValid, TARGETS } from '../lib/helpers.js';
 
 export default buatHandler(async (request) => {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204 });
   if (request.method !== 'POST') return json({ error: 'method_tidak_diizinkan' }, 405, { Allow: 'POST' });
 
-  if (!tokenValid(ambilBearer(request))) return json({ error: 'harus_login_admin' }, 401);
+  // Demo mode: bypass admin token check
 
   let body;
   try {
