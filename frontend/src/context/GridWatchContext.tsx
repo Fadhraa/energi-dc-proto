@@ -31,6 +31,7 @@ import {
 import {
   fetchBackendPengukuran,
   mapBackendToState,
+  saveBackendSettings,
   sendBackendRelayCommand,
 } from "@/lib/api";
 import {
@@ -276,6 +277,12 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
       } catch {
         // Ignore storage quota errors
+      }
+      const base =
+        next.apiBaseUrl.trim() ||
+        (process.env.NEXT_PUBLIC_API_BASE_URL || "").trim();
+      if (base) {
+        void saveBackendSettings(base, next);
       }
       return next;
     });

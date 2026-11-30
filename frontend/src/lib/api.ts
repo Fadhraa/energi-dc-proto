@@ -34,6 +34,30 @@ export async function fetchBackendPengukuran(
   }
 }
 
+export async function saveBackendSettings(
+  apiBaseUrl: string,
+  settings: GridWatchSettings
+): Promise<boolean> {
+  const cleanBase = apiBaseUrl.replace(/\/+$/, "");
+  if (!cleanBase) return false;
+  try {
+    const res = await fetch(`${cleanBase}/api/settings`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        totalThresholdW: settings.totalThresholdW,
+        channelThresholds: settings.channelThresholds,
+        channelNames: settings.channelNames,
+        tariffPerKwh: settings.tariffPerKwh,
+        cooldownSeconds: settings.cooldownSeconds,
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function sendBackendRelayCommand(
   apiBaseUrl: string,
   channelId: ChannelId,
