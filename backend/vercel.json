@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run typecheck",
+  "functions": { "api/index.ts": { "maxDuration": 15 } },
+  "rewrites": [{ "source": "/api/:endpoint*", "destination": "/api/index?endpoint=:endpoint*" }]
+}

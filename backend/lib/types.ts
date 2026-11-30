@@ -1,0 +1,78 @@
+/** Wire formats from the supplied FRONTEND_API_CONTRACT.md. */
+export type ChannelId = 1 | 2 | 3 | 4;
+export type RelayTarget = `relay${ChannelId}`;
+export type CommandTarget = 'led' | RelayTarget;
+export type Commands = Record<CommandTarget, boolean>;
+export type RelayReports = Partial<Record<RelayTarget, boolean>>;
+export type HistoryRange = 'today' | 'yesterday' | '7d' | '30d';
+
+export interface ChannelInput {
+  ch: ChannelId;
+  v: number;
+  i: number;
+  p: number;
+  temperature_c: number | null;
+}
+
+/** Normalized internally; the legacy input may omit optional report fields. */
+export interface IngestPayload {
+  kanal: ChannelInput[];
+  led_on: boolean;
+  relay_on: RelayReports;
+  rssi: number | null;
+  uptime_s: number | null;
+}
+
+export interface Measurement {
+  created_at: string;
+  channel: ChannelId;
+  voltage_v: number;
+  current_a: number;
+  power_w: number;
+  temperature_c?: number | null;
+  relay_on?: boolean | null;
+}
+
+export interface DeviceStatus {
+  online: boolean;
+  last_seen?: string;
+  led_on?: boolean;
+  rssi?: number | null;
+  uptime_s?: number | null;
+}
+
+export interface MeasurementResponse {
+  server_time: string;
+  status: DeviceStatus;
+  perintah: Commands;
+  data: Measurement[];
+}
+
+export interface CommandRequest { target: CommandTarget; nilai: boolean }
+export interface CommandResponse { ok: true; perintah: Commands }
+export interface LoginResponse { token: string; expires_in: 43200 }
+
+export interface SharedSettings {
+  totalThresholdW: number;
+  tariffPerKwh: number;
+  cooldownSeconds: number;
+  channelNames: Record<ChannelId, string>;
+  channelThresholds: Record<ChannelId, number>;
+}
+
+export type BackendEnv = Record<string, string | undefined>;
+export type RpcName = 'dc_health' | 'dc_ingest' | 'dc_command' | 'dc_snapshot' |
+  'dc_history' | 'dc_settings' | 'dc_set_settings' | 'dc_alerts' |
+  'dc_alert_action' | 'dc_activities';
+export interface Database {
+  rpc(name: RpcName, params?: Record<string, unknown>): Promise<unknown>;
+}
+
+export type RequestHandler = (request: Request) => Promise<Response>;
+export interface AppOptions {
+  env?: BackendEnv;
+  db?: Database;
+  now?: () => number;
+  logger?: Pick<Console, 'error'>;
+  delay?: (milliseconds: number) => Promise<void>;
+}
