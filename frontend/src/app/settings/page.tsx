@@ -280,24 +280,16 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label
-                htmlFor="api-base-url"
-                className="block text-[13px] font-semibold text-[#35462F]"
-              >
-                URL Backend API (Vercel)
-              </label>
-              <input
-                id="api-base-url"
-                type="url"
-                placeholder="https://energi-dc-proto.vercel.app"
-                value={form.apiBaseUrl}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, apiBaseUrl: e.target.value }))
-                }
-                className="mt-1.5 w-full rounded-xl border border-[#35462F]/20 bg-[#F7F5EF] px-3.5 py-2.5 text-[14px] text-[#242821]"
-              />
+              <p className="block text-[13px] font-semibold text-[#35462F]">
+                Koneksi Proxy Backend
+              </p>
+              <div className="mt-1.5 rounded-xl border border-[#35462F]/15 bg-[#F7F5EF]/80 px-3.5 py-2.5 text-[13px] text-[#242821]">
+                Proxy API Server-Side Aktif (
+                <code className="font-mono text-[12px]">/api/backend/*</code>)
+              </div>
               <p className="mt-1 text-[12px] text-[#5E655A]">
-                Kosongkan untuk demo penuh memakai Mode Simulasi.
+                Target backend dikunci di server menggunakan cookie sesi{" "}
+                <code>HttpOnly</code> demi keamanan.
               </p>
             </div>
 

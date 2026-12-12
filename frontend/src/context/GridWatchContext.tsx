@@ -9,9 +9,12 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { usePathname } from "next/navigation";
 import type {
   ActivityItem,
   AlertItem,
+  AuthStatus,
+  AuthUser,
   ChannelId,
   ChannelReading,
   ConnectionState,
@@ -29,11 +32,15 @@ import {
   tickSimChannels,
 } from "@/lib/simulation";
 import {
+  checkAuthSession,
   fetchBackendPengukuran,
+  logoutSession,
   mapBackendToState,
   saveBackendSettings,
   sendBackendRelayCommand,
+  UnauthorizedError,
 } from "@/lib/api";
+import { isProtectedRoute } from "@/lib/redirect";
 import {
   type BrowserNotificationPermission,
   getNotificationPermission,
@@ -52,6 +59,10 @@ interface BeforeInstallPromptEvent extends Event {
 interface GridWatchContextValue {
   isHydrated: boolean;
   isLoading: boolean;
+  authStatus: AuthStatus;
+  user: AuthUser | null;
+  logout: () => Promise<void>;
+  refreshSession: () => Promise<boolean>;
   connectionState: ConnectionState;
   isSimulation: boolean;
   isBrowserOffline: boolean;
@@ -90,6 +101,9 @@ interface GridWatchContextValue {
 }
 
 interface GridWatchShellContextValue {
+  authStatus: AuthStatus;
+  user: AuthUser | null;
+  logout: () => Promise<void>;
   unreadAlertsCount: number;
   connectionState: ConnectionState;
   isSimulation: boolean;
@@ -106,8 +120,14 @@ const GridWatchShellContext = createContext<GridWatchShellContextValue | null>(
 );
 
 export function GridWatchProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const protectedRoute = isProtectedRoute(pathname);
   const [isHydrated, setIsHydrated] = useState(false);
   const [isLoading] = useState(false);
+  const [authStatus, setAuthStatus] = useState<AuthStatus>(() =>
+    protectedRoute ? "checking" : "unauthenticated",
+  );
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [settings, setSettings] = useState<GridWatchSettings>(DEFAULT_SETTINGS);
   const [connectionState, setConnectionState] =
     useState<ConnectionState>("simulation");
@@ -144,6 +164,56 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
   const spikeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const protectedRouteRef = useRef(protectedRoute);
+  protectedRouteRef.current = protectedRoute;
+  const authStatusRef = useRef(authStatus);
+  authStatusRef.current = authStatus;
+
+  const clearSensitiveState = useCallback(() => {
+    setUser(null);
+    setLiveSeries([]);
+    setAlerts([]);
+    setActivities([]);
+    setChannels(createInitialSimChannels(DEFAULT_SETTINGS));
+    setLastSyncedAt(null);
+  }, []);
+
+  const handleUnauthorized = useCallback(() => {
+    setAuthStatus("unauthenticated");
+    clearSensitiveState();
+    if (typeof window !== "undefined" && protectedRouteRef.current) {
+      window.location.replace("/login");
+    }
+  }, [clearSensitiveState]);
+
+  const refreshSession = useCallback(async (): Promise<boolean> => {
+    const res = await checkAuthSession();
+    if (res.authenticated && res.user) {
+      setUser(res.user);
+      setAuthStatus("authenticated");
+      return true;
+    }
+    if (res.status === 401 || res.status === 403) {
+      handleUnauthorized();
+      return false;
+    }
+    // Fail closed if checking initially or after bfcache restore
+    if (protectedRouteRef.current) {
+      handleUnauthorized();
+    } else {
+      setAuthStatus("unauthenticated");
+    }
+    return false;
+  }, [handleUnauthorized]);
+
+  const logout = useCallback(async () => {
+    setAuthStatus("unauthenticated");
+    clearSensitiveState();
+    await logoutSession();
+    if (typeof window !== "undefined") {
+      window.location.replace("/login");
+    }
+  }, [clearSensitiveState]);
 
   const pushToast = useCallback((toast: Omit<ToastItem, "id">) => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -262,31 +332,32 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
   }, [pushToast]);
 
   const updateSettings = useCallback((patch: Partial<GridWatchSettings>) => {
-    setSettings((prev) => {
-      const next: GridWatchSettings = {
-        ...prev,
-        ...patch,
-        channelThresholds: patch.channelThresholds
-          ? { ...prev.channelThresholds, ...patch.channelThresholds }
-          : prev.channelThresholds,
-        channelNames: patch.channelNames
-          ? { ...prev.channelNames, ...patch.channelNames }
-          : prev.channelNames,
-      };
-      try {
-        localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore storage quota errors
-      }
-      const base =
-        next.apiBaseUrl.trim() ||
-        (process.env.NEXT_PUBLIC_API_BASE_URL || "").trim();
-      if (base) {
-        void saveBackendSettings(base, next);
-      }
-      return next;
-    });
-  }, []);
+    const prev = settingsRef.current;
+    const next: GridWatchSettings = {
+      ...prev,
+      ...patch,
+      channelThresholds: patch.channelThresholds
+        ? { ...prev.channelThresholds, ...patch.channelThresholds }
+        : prev.channelThresholds,
+      channelNames: patch.channelNames
+        ? { ...prev.channelNames, ...patch.channelNames }
+        : prev.channelNames,
+    };
+    settingsRef.current = next;
+    setSettings(next);
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+    if (authStatusRef.current === "authenticated") {
+      void saveBackendSettings(next).catch((err) => {
+        if (err instanceof UnauthorizedError) {
+          handleUnauthorized();
+        }
+      });
+    }
+  }, [handleUnauthorized]);
 
   const resetSettings = useCallback(() => {
     setSettings(DEFAULT_SETTINGS);
@@ -399,7 +470,54 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
     [appendActivity, pushToast]
   );
 
+  useEffect(() => {
+    if (!isHydrated) return;
+    if (!protectedRoute) {
+      setAuthStatus("unauthenticated");
+      return;
+    }
+
+    if (authStatusRef.current !== "authenticated") {
+      setAuthStatus("checking");
+      void refreshSession();
+    } else {
+      void checkAuthSession().then((res) => {
+        if (!res.authenticated && (res.status === 401 || res.status === 403)) {
+          handleUnauthorized();
+        }
+      });
+    }
+
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted && protectedRouteRef.current) {
+        setAuthStatus("checking");
+        void refreshSession();
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible" && protectedRouteRef.current) {
+        void checkAuthSession().then((res) => {
+          if (!res.authenticated && (res.status === 401 || res.status === 403)) {
+            handleUnauthorized();
+          }
+        });
+      }
+    };
+
+    window.addEventListener("pageshow", onPageShow);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("pageshow", onPageShow);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [handleUnauthorized, isHydrated, pathname, protectedRoute, refreshSession]);
+
   const pollOnce = useCallback(async () => {
+    if (!protectedRouteRef.current || authStatus !== "authenticated") {
+      return;
+    }
+
     const cfg = settingsRef.current;
 
     if (typeof navigator !== "undefined" && !navigator.onLine) {
@@ -411,12 +529,11 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
     }
 
     const shouldTryLive =
-      cfg.dataSource === "live" ||
-      (cfg.dataSource === "auto" && Boolean(cfg.apiBaseUrl.trim()));
+      cfg.dataSource === "live" || cfg.dataSource === "auto";
 
-    if (shouldTryLive && cfg.apiBaseUrl.trim()) {
+    if (shouldTryLive) {
       try {
-        const payload = await fetchBackendPengukuran(cfg.apiBaseUrl.trim());
+        const payload = await fetchBackendPengukuran();
         const mapped = mapBackendToState(payload, cfg);
         setChannels((prev) =>
           mapped.channels.map((nextCh) => {
@@ -441,13 +558,17 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
         );
         evaluateThresholds(mapped.channels);
         return;
-      } catch {
+      } catch (err) {
+        if (err instanceof UnauthorizedError) {
+          handleUnauthorized();
+          return;
+        }
         if (cfg.dataSource === "live") {
           setConnectionState("server_offline");
           setDeviceStatus((prev) => ({ ...prev, online: false }));
           return;
         }
-        // In 'auto' mode, smoothly fall back to simulation mode for demo readiness
+        // In 'auto' mode, fall back to simulation mode only for non-auth errors
       }
     }
 
@@ -469,16 +590,16 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
       uptimeS: (prev.uptimeS ?? 14820) + 3,
     }));
     setLastSyncedAt(new Date().toISOString());
-  }, [evaluateThresholds, isBrowserOffline, spikeActive]);
+  }, [authStatus, evaluateThresholds, handleUnauthorized, isBrowserOffline, spikeActive]);
 
   useEffect(() => {
-    if (!isHydrated) return;
+    if (!isHydrated || !protectedRoute || authStatus !== "authenticated") return;
     void pollOnce();
     const interval = setInterval(() => {
       void pollOnce();
     }, 3000);
     return () => clearInterval(interval);
-  }, [isHydrated, pollOnce]);
+  }, [authStatus, isHydrated, pollOnce, protectedRoute]);
 
   const isSimulation =
     connectionState === "simulation" ||
@@ -561,11 +682,12 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const result = await sendBackendRelayCommand(
-        settingsRef.current.apiBaseUrl,
-        channelId,
-        desiredOn
-      );
+      const result = await sendBackendRelayCommand(channelId, desiredOn);
+
+      if (result.unauthorized) {
+        handleUnauthorized();
+        return;
+      }
 
       if (!result.ok) {
         setChannels((prev) =>
@@ -628,6 +750,7 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
       channels,
       connectionState,
       evaluateThresholds,
+      handleUnauthorized,
       isSimulation,
       pushToast,
       spikeActive,
@@ -778,6 +901,9 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
 
   const shellValue = useMemo<GridWatchShellContextValue>(
     () => ({
+      authStatus,
+      user,
+      logout,
       unreadAlertsCount,
       connectionState,
       isSimulation,
@@ -788,14 +914,17 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
       promptInstallPwa,
     }),
     [
+      authStatus,
       canInstallPwa,
       connectionState,
       dismissToast,
       isBrowserOffline,
       isSimulation,
+      logout,
       promptInstallPwa,
       toasts,
       unreadAlertsCount,
+      user,
     ]
   );
 
@@ -803,6 +932,10 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
     () => ({
       isHydrated,
       isLoading,
+      authStatus,
+      user,
+      logout,
+      refreshSession,
       connectionState,
       isSimulation,
       isBrowserOffline,
@@ -843,6 +976,7 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
       activeChannelsCount,
       activities,
       alerts,
+      authStatus,
       canInstallPwa,
       channels,
       chartSeries,
@@ -858,16 +992,18 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
       isPwaInstalled,
       isSimulation,
       lastSyncedAt,
+      logout,
       notificationPermission,
       pollOnce,
       promptInstallPwa,
+      refreshSession,
       resetSettings,
       resolveAlert,
       sendTestNotification,
       settings,
       spikeActive,
       timeRange,
-       toasts,
+      toasts,
       todayEnergyKwh,
       toggleAllChannels,
       toggleChannel,
@@ -875,6 +1011,7 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
       triggerPowerSpike,
       unreadAlertsCount,
       updateSettings,
+      user,
     ]
   );
 

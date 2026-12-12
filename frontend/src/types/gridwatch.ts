@@ -79,9 +79,15 @@ export interface DeviceStatus {
   ledOn: boolean;
 }
 
+export interface AuthUser {
+  username: string;
+  role: "admin";
+}
+
+export type AuthStatus = "checking" | "authenticated" | "unauthenticated";
+
 export interface GridWatchSettings {
   dataSource: "auto" | "simulation" | "live";
-  apiBaseUrl: string;
   totalThresholdW: number;
   channelThresholds: Record<ChannelId, number>;
   channelNames: Record<ChannelId, string>;

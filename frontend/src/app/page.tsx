@@ -226,10 +226,10 @@ export default function LandingPage() {
 
           <div className="flex items-center gap-2">
             <Link
-              href="/dashboard"
+              href="/login"
               className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#D14A34] px-4 text-[13px] font-semibold text-[#F7F5EF] shadow-xs transition-colors hover:bg-[#BC3F2B] sm:px-5 sm:text-[14px]"
             >
-              <span>Coba GridWatch</span>
+              <span>Masuk</span>
               <ArrowRightIcon size={15} />
             </Link>
 

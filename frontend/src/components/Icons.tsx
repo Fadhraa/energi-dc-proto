@@ -320,6 +320,44 @@ export function MenuIcon({ size = 22, ...props }: IconProps) {
   );
 }
 
+export function LogoutIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...baseProps(size)} {...props}>
+      <path d="M9 21H5A2 2 0 0 1 3 19V5A2 2 0 0 1 5 3H9" />
+      <path d="M16 17L21 12L16 7" />
+      <path d="M21 12H9" />
+    </svg>
+  );
+}
+
+export function LockIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...baseProps(size)} {...props}>
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7A4 4 0 0 1 16 7V11" />
+    </svg>
+  );
+}
+
+export function EyeIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...baseProps(size)} {...props}>
+      <path d="M2 12C4.5 7.5 8 5.5 12 5.5C16 5.5 19.5 7.5 22 12C19.5 16.5 16 18.5 12 18.5C8 18.5 4.5 16.5 2 12Z" />
+      <circle cx="12" cy="12" r="2.8" />
+    </svg>
+  );
+}
+
+export function EyeOffIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...baseProps(size)} {...props}>
+      <path d="M3 3L21 21" />
+      <path d="M10.6 5.7A9.7 9.7 0 0 1 12 5.5C16 5.5 19.5 7.5 22 12A13.5 13.5 0 0 1 18.4 16.2" />
+      <path d="M6.2 7.8A13.6 13.6 0 0 0 2 12C4.5 16.5 8 18.5 12 18.5C13.6 18.5 15.1 18.2 16.4 17.5" />
+    </svg>
+  );
+}
+
 export function ChannelTypeIcon({
   kind,
   size = 19,

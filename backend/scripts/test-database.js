@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {validateReading} from '../lib/validation.js';
 import {createApp} from '../lib/app.js';
-import {makeToken} from '../lib/auth.js';
+import {hashPassword} from '../lib/auth.js';
 const pg=new PGlite();let passed=0;const check=async(name,f)=>{await f();passed++;console.log(`PASS ${name}`);};
 await pg.exec('create role anon;create role authenticated;create role service_role bypassrls;');
 // Start with the original prototype schema: test this is an additive upgrade.
@@ -44,12 +44,20 @@ try{
  await check('anon and authenticated cannot read tables or execute RPC',async()=>{for(const role of ['anon','authenticated']){await pg.exec(`set role ${role}`);await assert.rejects(rpc('dc_snapshot'),e=>e.code==='42501');await assert.rejects(pg.query('select * from public.pengukuran'),e=>e.code==='42501');await pg.exec('reset role');}});
  await check('service role can execute invoker RPC',async()=>{await pg.exec('set role service_role');assert.equal((await rpc('dc_health')).targets,5);await pg.exec('reset role');});
  await check('core and supporting tables have RLS',async()=>{const r=await pg.query("select relrowsecurity from pg_class join pg_namespace n on n.oid=relnamespace where n.nspname='public' and relkind='r'");assert.ok(r.rows.every(x=>x.relrowsecurity));});
- await check('HTTP routes use same legacy packet and password session',async()=>{
-  const env={DEVICE_TOKEN:'test-device-token',ADMIN_PASSWORD:'test-password',SESSION_SECRET:'test-session-secret',PUBLIC_READ:'true'};
+ await check('HTTP routes enforce login + DB session across read and control endpoints',async()=>{
+  const env={DEVICE_TOKEN:'test-device-token',SESSION_SECRET:'test-session-secret'};
+  await rpc('dc_upsert_user',{p_username:'httpadmin',p_password_hash:hashPassword('StrongHttpPass!123'),p_role:'admin'});
   const app=createApp({env,db:{rpc},logger:{error(){}},delay:async()=>{}});
   let r=await app(new Request('http://local/api/ingest',{method:'POST',headers:{'content-type':'application/json','x-device-token':env.DEVICE_TOKEN},body:JSON.stringify(payload)}));assert.equal(r.status,200);
-  r=await app(new Request('http://local/api/perintah',{method:'POST',headers:{'content-type':'application/json',authorization:`Bearer ${makeToken(env.SESSION_SECRET)}`},body:JSON.stringify({target:'led',nilai:true})}));assert.equal(r.status,200);
-  for(const path of ['/api/pengukuran','/api/settings','/api/history?range=7d','/api/alerts','/api/activities'])assert.equal((await app(new Request(`http://local${path}`))).status,200);
+  assert.equal((await app(new Request('http://local/api/pengukuran'))).status,401);
+  const loginRes=await app(new Request('http://local/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:'httpadmin',password:'StrongHttpPass!123'})}));
+  assert.equal(loginRes.status,200);
+  const {token:sessionToken}=await loginRes.json();
+  const authHeaders={'authorization':`Bearer ${sessionToken}`};
+  r=await app(new Request('http://local/api/perintah',{method:'POST',headers:{'content-type':'application/json',...authHeaders},body:JSON.stringify({target:'led',nilai:true})}));assert.equal(r.status,200);
+  for(const path of ['/api/pengukuran','/api/settings','/api/history?range=7d','/api/alerts','/api/activities','/api/session'])assert.equal((await app(new Request(`http://local${path}`,{headers:authHeaders}))).status,200);
+  assert.equal((await app(new Request('http://local/api/logout',{method:'POST',headers:{'content-type':'application/json',...authHeaders},body:'{}'}))).status,200);
+  assert.equal((await app(new Request('http://local/api/pengukuran',{headers:authHeaders}))).status,401);
  });
  await check('GET wire response matches the supplied frontend contract',async()=>{
   const reference=await readFile(new URL('../docs/FRONTEND_API_CONTRACT.reference.md',import.meta.url),'utf8');
@@ -72,6 +80,75 @@ try{
   const response=await rpc('dc_command',{p_target:'relay2',p_nilai:true});
   assert.equal(response.ok,true);assert.equal(response.perintah.relay2,true);
   for(const key of ['led','relay1','relay2','relay3','relay4'])assert.equal(typeof response.perintah[key],'boolean');
+ });
+ await check('user upsert and session lifecycle (create -> verify -> revoke)',async()=>{
+  const user=await rpc('dc_upsert_user',{p_username:' Admin ',p_password_hash:'scrypt$salt$hash',p_role:'admin'});
+  assert.equal(user.username,'admin');assert.equal(user.role,'admin');
+  const lookup=await rpc('dc_user_for_login',{p_username:'ADMIN',p_ip:'203.0.113.10'});
+  assert.equal(lookup.locked,false);assert.equal(lookup.user.username,'admin');
+  const sid='11111111-1111-4111-8111-111111111111';
+  const exp=new Date(Date.now()+3600_000).toISOString();
+  const created=await rpc('dc_create_session',{p_session_id:sid,p_user_id:lookup.user.id,p_token_hash:'tokhash-1',p_expires_at:exp});
+  assert.equal(created.ok,true);
+  const valid=await rpc('dc_verify_session',{p_session_id:sid,p_token_hash:'tokhash-1'});
+  assert.equal(valid.valid,true);assert.equal(valid.username,'admin');assert.equal(valid.role,'admin');
+  assert.equal((await rpc('dc_verify_session',{p_session_id:sid,p_token_hash:'wrong-hash'})).valid,false);
+  await rpc('dc_revoke_session',{p_session_id:sid});
+  assert.equal((await rpc('dc_verify_session',{p_session_id:sid,p_token_hash:'tokhash-1'})).valid,false);
+ });
+ await check('login rate limit locks on 5 failures, resets on success or expired window',async()=>{
+  for(let k=0;k<4;k++){
+   const res=await rpc('dc_record_login_attempt',{p_username:'admin',p_ip:'198.51.100.5',p_success:false});
+   assert.equal(res.locked,false);
+  }
+  const fifth=await rpc('dc_record_login_attempt',{p_username:'admin',p_ip:'198.51.100.5',p_success:false});
+  assert.equal(fifth.locked,true);assert.ok(fifth.retry_after_s>0);
+  const checkLocked=await rpc('dc_user_for_login',{p_username:'admin',p_ip:'198.51.100.5'});
+  assert.equal(checkLocked.locked,true);
+  // Different IP is not globally locked out from the single admin username
+  const otherIp=await rpc('dc_user_for_login',{p_username:'admin',p_ip:'198.51.100.99'});
+  assert.equal(otherIp.locked,false);
+  // Expired 15-minute window resets cleanly
+  await pg.exec("update public.gridwatch_login_attempts set locked_until=now()-interval '1 second', window_started_at=now()-interval '16 minutes' where key like 'ip:198.51.100.5%'");
+  const afterWindow=await rpc('dc_user_for_login',{p_username:'admin',p_ip:'198.51.100.5'});
+  assert.equal(afterWindow.locked,false);
+  const nextFail=await rpc('dc_record_login_attempt',{p_username:'admin',p_ip:'198.51.100.5',p_success:false});
+  assert.equal(nextFail.locked,false);
+  // Success resets failure counters (4 fails -> 1 success -> 2 fails stays unlocked)
+  for(let k=0;k<4;k++){
+   assert.equal((await rpc('dc_record_login_attempt',{p_username:'admin',p_ip:'198.51.100.7',p_success:false})).locked,false);
+  }
+  await rpc('dc_record_login_attempt',{p_username:'admin',p_ip:'198.51.100.7',p_success:true});
+  for(let k=0;k<2;k++){
+   assert.equal((await rpc('dc_record_login_attempt',{p_username:'admin',p_ip:'198.51.100.7',p_success:false})).locked,false);
+  }
+  assert.equal((await rpc('dc_user_for_login',{p_username:'admin',p_ip:'198.51.100.7'})).locked,false);
+ });
+ await check('inactive user is rejected by login lookup and session verification',async()=>{
+  const lookup=await rpc('dc_user_for_login',{p_username:'admin',p_ip:'203.0.113.11'});
+  const sid='22222222-2222-4222-8222-222222222222';
+  const exp=new Date(Date.now()+3600_000).toISOString();
+  await rpc('dc_create_session',{p_session_id:sid,p_user_id:lookup.user.id,p_token_hash:'tokhash-inactive',p_expires_at:exp});
+  assert.equal((await rpc('dc_verify_session',{p_session_id:sid,p_token_hash:'tokhash-inactive'})).valid,true);
+  await pg.exec("update public.gridwatch_users set is_active=false where username='admin'");
+  try{
+   const blockedVerify=await rpc('dc_verify_session',{p_session_id:sid,p_token_hash:'tokhash-inactive'});
+   assert.equal(blockedVerify.valid,false);
+   const blockedLookup=await rpc('dc_user_for_login',{p_username:'admin',p_ip:'203.0.113.11'});
+   assert.equal(blockedLookup.user,null);
+  }finally{
+   await pg.exec("update public.gridwatch_users set is_active=true where username='admin'");
+   await rpc('dc_revoke_session',{p_session_id:sid});
+  }
+ });
+ await check('auth tables have RLS and block anon/authenticated',async()=>{
+  for(const role of ['anon','authenticated']){
+   await pg.exec(`set role ${role}`);
+   for(const tbl of ['gridwatch_users','gridwatch_sessions','gridwatch_login_attempts']){
+    await assert.rejects(pg.query(`select * from public.${tbl}`),e=>e.code==='42501');
+   }
+   await pg.exec('reset role');
+  }
  });
  console.log(`\n${passed} database/integration checks passed (local PostgreSQL, not remote Supabase).`);
 }finally{await pg.close();}

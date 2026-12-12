@@ -1,4 +1,5 @@
 import type {
+  AuthUser,
   BackendPengukuranResponse,
   ChannelId,
   ChannelReading,
@@ -9,12 +10,103 @@ import type {
 import { DEFAULT_CHANNEL_ICONS, DEFAULT_CHANNEL_NAMES } from "./simulation";
 import { formatTimeWIB } from "./format";
 
+export class UnauthorizedError extends Error {
+  constructor(message = "Sesi berakhir atau tidak sah.") {
+    super(message);
+    this.name = "UnauthorizedError";
+  }
+}
+
+export async function loginWithCredentials(
+  username: string,
+  password: string,
+): Promise<{ ok: true; user: AuthUser } | { ok: false; status: number; message: string }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ username, password }),
+      credentials: "same-origin",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      user?: AuthUser;
+      message?: string;
+    };
+    if (!res.ok || !data.ok || !data.user) {
+      return {
+        ok: false,
+        status: res.status,
+        message: data.message || "Username atau password salah.",
+      };
+    }
+    return { ok: true, user: data.user };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: "Server autentikasi tidak dapat dijangkau.",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function logoutSession(): Promise<void> {
+  try {
+    await fetch("/api/auth/logout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+  } catch {
+    // Ignore network errors during logout; client state still clears & redirects
+  }
+}
+
+export async function checkAuthSession(): Promise<{
+  status: number;
+  authenticated: boolean;
+  user: AuthUser | null;
+}> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch("/api/auth/session", {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return { status: res.status, authenticated: false, user: null };
+    }
+    const data = (await res.json().catch(() => ({}))) as {
+      authenticated?: boolean;
+      user?: AuthUser;
+    };
+    if (!data.authenticated || !data.user) {
+      return { status: 401, authenticated: false, user: null };
+    }
+    return { status: 200, authenticated: true, user: data.user };
+  } catch {
+    return { status: 503, authenticated: false, user: null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function fetchBackendPengukuran(
-  apiBaseUrl: string,
-  limit = 240
+  limit = 240,
 ): Promise<BackendPengukuranResponse> {
-  const cleanBase = apiBaseUrl.replace(/\/+$/, "");
-  const url = `${cleanBase}/api/pengukuran?limit=${limit}`;
+  const url = `/api/backend/pengukuran?limit=${limit}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
 
@@ -22,9 +114,13 @@ export async function fetchBackendPengukuran(
     const res = await fetch(url, {
       method: "GET",
       headers: { Accept: "application/json" },
+      credentials: "same-origin",
       cache: "no-store",
       signal: controller.signal,
     });
+    if (res.status === 401) {
+      throw new UnauthorizedError();
+    }
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
@@ -35,15 +131,14 @@ export async function fetchBackendPengukuran(
 }
 
 export async function saveBackendSettings(
-  apiBaseUrl: string,
-  settings: GridWatchSettings
+  settings: GridWatchSettings,
 ): Promise<boolean> {
-  const cleanBase = apiBaseUrl.replace(/\/+$/, "");
-  if (!cleanBase) return false;
   try {
-    const res = await fetch(`${cleanBase}/api/settings`, {
+    const res = await fetch("/api/backend/settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      cache: "no-store",
       body: JSON.stringify({
         totalThresholdW: settings.totalThresholdW,
         channelThresholds: settings.channelThresholds,
@@ -52,32 +147,37 @@ export async function saveBackendSettings(
         cooldownSeconds: settings.cooldownSeconds,
       }),
     });
+    if (res.status === 401) {
+      throw new UnauthorizedError();
+    }
     return res.ok;
-  } catch {
+  } catch (err) {
+    if (err instanceof UnauthorizedError) throw err;
     return false;
   }
 }
 
 export async function sendBackendRelayCommand(
-  apiBaseUrl: string,
   channelId: ChannelId,
-  nextState: boolean
-): Promise<{ ok: boolean; error?: string }> {
-  const cleanBase = apiBaseUrl.replace(/\/+$/, "");
+  nextState: boolean,
+): Promise<{ ok: boolean; unauthorized?: boolean; error?: string }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 7000);
 
   try {
-    const res = await fetch(`${cleanBase}/api/perintah`, {
+    const res = await fetch("/api/backend/perintah", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      cache: "no-store",
       body: JSON.stringify({ target: `relay${channelId}`, nilai: nextState }),
       signal: controller.signal,
     });
     if (res.status === 401) {
       return {
         ok: false,
-        error: "Backend memerlukan autentikasi admin untuk mengubah relay.",
+        unauthorized: true,
+        error: "Sesi berakhir. Silakan login kembali.",
       };
     }
     if (!res.ok) {
@@ -96,7 +196,7 @@ export async function sendBackendRelayCommand(
 
 export function mapBackendToState(
   payload: BackendPengukuranResponse,
-  settings: GridWatchSettings
+  settings: GridWatchSettings,
 ): {
   channels: ChannelReading[];
   deviceStatus: DeviceStatus;
@@ -176,8 +276,8 @@ export function mapBackendToState(
         60,
         Math.max(
           0,
-          (Date.parse(bucket.ts) - Date.parse(arr[idx - 1][1].ts)) / 1000
-        )
+          (Date.parse(bucket.ts) - Date.parse(arr[idx - 1][1].ts)) / 1000,
+        ),
       );
       energyWh += (totalW * dtSec) / 3600;
     }

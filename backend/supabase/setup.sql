@@ -33,7 +33,21 @@ create table if not exists public.gridwatch_activity_logs(
  id bigint generated always as identity primary key,channel smallint check(channel between 1 and 4),event text not null,message text not null,tone text not null default 'normal',details jsonb not null default '{}',created_at timestamptz not null default now());
 alter table public.gridwatch_activity_logs enable row level security;
 create index if not exists gridwatch_activity_time on public.gridwatch_activity_logs(created_at desc,id desc);
-do $$declare t text;begin foreach t in array array['pengukuran','status_perangkat','perintah','gridwatch_settings','gridwatch_alerts','gridwatch_activity_logs'] loop
+create table if not exists public.gridwatch_users(
+ id uuid primary key default gen_random_uuid(),username text unique not null,password_hash text not null,
+ role text not null default 'admin' check(role in('admin')),is_active boolean not null default true,
+ created_at timestamptz not null default now(),updated_at timestamptz not null default now());
+alter table public.gridwatch_users enable row level security;
+create table if not exists public.gridwatch_sessions(
+ id uuid primary key,user_id uuid not null references public.gridwatch_users(id) on delete cascade,
+ token_hash text not null,expires_at timestamptz not null,revoked_at timestamptz,created_at timestamptz not null default now());
+alter table public.gridwatch_sessions enable row level security;
+create index if not exists gridwatch_sessions_user_idx on public.gridwatch_sessions(user_id);
+create index if not exists gridwatch_sessions_exp_idx on public.gridwatch_sessions(expires_at);
+create table if not exists public.gridwatch_login_attempts(
+ key text primary key,attempts integer not null default 0,window_started_at timestamptz not null default now(),locked_until timestamptz);
+alter table public.gridwatch_login_attempts enable row level security;
+do $$declare t text;begin foreach t in array array['pengukuran','status_perangkat','perintah','gridwatch_settings','gridwatch_alerts','gridwatch_activity_logs','gridwatch_users','gridwatch_sessions','gridwatch_login_attempts'] loop
  execute format('revoke all on table public.%I from public,anon,authenticated',t);
  execute format('grant select,insert,update,delete on table public.%I to service_role',t);
  end loop;end$$;
@@ -131,6 +145,68 @@ segments as(select i.channel,b.bucket_start,extract(epoch from(least(i.t1,b.buck
 aggregated as(select channel,bucket_start,sum(covered_seconds) as covered_seconds,sum((power_start+power_end)/2*covered_seconds)/3600000 as energy_kwh from segments group by channel,bucket_start),
 points as(select ch as channel,b.bucket_start,b.bucket_end,a.energy_kwh,case when a.covered_seconds>0 then a.energy_kwh*3600000/a.covered_seconds else null end as average_power_w,coalesce(a.covered_seconds,0) as covered_seconds from generate_series(1,4)ch cross join buckets b left join aggregated a on a.channel=ch and a.bucket_start=b.bucket_start where b.bucket_end>b.bucket_start)
 select jsonb_build_object('range',p_range,'timezone','Asia/Jakarta','energy_kwh',(select sum(energy_kwh) from points),'points',coalesce((select jsonb_agg(to_jsonb(p) order by bucket_start,channel) from points p),'[]'::jsonb)) from bounds b;$$;
+create or replace function public.dc_upsert_user(p_username text,p_password_hash text,p_role text default 'admin') returns jsonb language plpgsql security invoker set search_path='' as $$
+declare v_username text:=lower(trim(coalesce(p_username,'')));u public.gridwatch_users%rowtype;
+begin perform pg_advisory_xact_lock(741903);
+ if v_username='' or length(v_username)>64 or coalesce(p_password_hash,'')='' or p_role<>'admin' then raise exception 'invalid user';end if;
+ insert into public.gridwatch_users(username,password_hash,role,is_active,updated_at) values(v_username,p_password_hash,p_role,true,now())
+ on conflict(username) do update set password_hash=excluded.password_hash,role=excluded.role,is_active=true,updated_at=now() returning * into u;
+ return jsonb_build_object('id',u.id,'username',u.username,'role',u.role);
+end$$;
+create or replace function public.dc_user_for_login(p_username text,p_ip text) returns jsonb language plpgsql security invoker set search_path='' as $$
+declare v_username text:=lower(trim(coalesce(p_username,'')));v_ip text:=coalesce(nullif(trim(p_ip),''),'unknown');
+ v_locked timestamptz;u public.gridwatch_users%rowtype;
+begin
+ select max(locked_until) into v_locked from public.gridwatch_login_attempts
+ where key in('ip:'||v_ip||':user:'||v_username,'ip:'||v_ip) and locked_until is not null and locked_until>now();
+ if v_locked is not null then
+  return jsonb_build_object('locked',true,'retry_after_s',greatest(1,ceil(extract(epoch from(v_locked-now())))::integer),'user',null);
+ end if;
+ select * into u from public.gridwatch_users where username=v_username and is_active;
+ return jsonb_build_object('locked',false,'retry_after_s',0,
+  'user',case when u.id is null then null else jsonb_build_object('id',u.id,'username',u.username,'password_hash',u.password_hash,'role',u.role,'is_active',u.is_active) end);
+end$$;
+create or replace function public.dc_record_login_attempt(p_username text,p_ip text,p_success boolean) returns jsonb language plpgsql security invoker set search_path='' as $$
+declare v_username text:=lower(trim(coalesce(p_username,'')));v_ip text:=coalesce(nullif(trim(p_ip),''),'unknown');
+ k_pair text:='ip:'||v_ip||':user:'||v_username;k_ip text:='ip:'||v_ip;v_locked timestamptz;rec record;
+begin perform pg_advisory_xact_lock(741903);
+ if p_success then
+  delete from public.gridwatch_login_attempts where key in(k_pair,k_ip);
+  return jsonb_build_object('locked',false,'retry_after_s',0);
+ end if;
+ for rec in select * from(values(k_pair,5),(k_ip,15)) as t(k,lim) loop
+  insert into public.gridwatch_login_attempts(key,attempts,window_started_at,locked_until) values(rec.k,1,now(),null)
+  on conflict(key) do update set
+   attempts=case when public.gridwatch_login_attempts.window_started_at<now()-interval '15 minutes' then 1 else public.gridwatch_login_attempts.attempts+1 end,
+   window_started_at=case when public.gridwatch_login_attempts.window_started_at<now()-interval '15 minutes' then now() else public.gridwatch_login_attempts.window_started_at end,
+   locked_until=case when (case when public.gridwatch_login_attempts.window_started_at<now()-interval '15 minutes' then 1 else public.gridwatch_login_attempts.attempts+1 end)>=rec.lim
+    then now()+interval '15 minutes' else null end;
+ end loop;
+ select max(locked_until) into v_locked from public.gridwatch_login_attempts where key in(k_pair,k_ip) and locked_until is not null and locked_until>now();
+ return jsonb_build_object('locked',v_locked is not null,'retry_after_s',case when v_locked is null then 0 else greatest(1,ceil(extract(epoch from(v_locked-now())))::integer) end);
+end$$;
+create or replace function public.dc_create_session(p_session_id uuid,p_user_id uuid,p_token_hash text,p_expires_at timestamptz) returns jsonb language plpgsql security invoker set search_path='' as $$
+begin perform pg_advisory_xact_lock(741903);
+ delete from public.gridwatch_sessions where expires_at<=now()-interval '1 day';
+ insert into public.gridwatch_sessions(id,user_id,token_hash,expires_at) values(p_session_id,p_user_id,p_token_hash,p_expires_at);
+ insert into public.gridwatch_activity_logs(event,message) values('login_success','Sesi admin dimulai');
+ return jsonb_build_object('ok',true,'session_id',p_session_id,'expires_at',p_expires_at);
+end$$;
+create or replace function public.dc_verify_session(p_session_id uuid,p_token_hash text) returns jsonb language sql stable security invoker set search_path='' as $$
+ select coalesce(
+  (select jsonb_build_object('valid',true,'username',u.username,'role',u.role,'expires_at',s.expires_at)
+   from public.gridwatch_sessions s join public.gridwatch_users u on u.id=s.user_id
+   where s.id=p_session_id and s.token_hash=p_token_hash and s.revoked_at is null and s.expires_at>now() and u.is_active),
+  '{"valid":false}'::jsonb);$$;
+create or replace function public.dc_revoke_session(p_session_id uuid) returns jsonb language plpgsql security invoker set search_path='' as $$
+declare v_id uuid;
+begin perform pg_advisory_xact_lock(741903);
+ update public.gridwatch_sessions set revoked_at=coalesce(revoked_at,now()) where id=p_session_id and revoked_at is null returning id into v_id;
+ if v_id is not null then
+  insert into public.gridwatch_activity_logs(event,message) values('logout','Sesi admin diakhiri (logout)');
+ end if;
+ return jsonb_build_object('ok',true);
+end$$;
 do $$declare r record;begin for r in select p.oid::regprocedure as signature from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and left(p.proname,3)='dc_' loop
  execute format('revoke all on function %s from public,anon,authenticated',r.signature);execute format('grant execute on function %s to service_role',r.signature);end loop;end$$;
 notify pgrst,'reload schema';

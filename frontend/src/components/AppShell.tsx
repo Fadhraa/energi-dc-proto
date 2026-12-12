@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useGridWatchShell } from "@/context/GridWatchContext";
+import { isProtectedRoute } from "@/lib/redirect";
 import {
   ArrowRightIcon,
   BellIcon,
@@ -13,6 +14,8 @@ import {
   DownloadIcon,
   HomeIcon,
   LeafLogoIcon,
+  LockIcon,
+  LogoutIcon,
   SettingsIcon,
   WifiOffIcon,
 } from "./Icons";
@@ -28,6 +31,9 @@ const NAV_ITEMS = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const {
+    authStatus,
+    user,
+    logout,
     unreadAlertsCount,
     connectionState,
     isSimulation,
@@ -38,10 +44,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     promptInstallPwa,
   } = useGridWatchShell();
 
-  // Landing Page at root "/" uses its own editorial solid-cream layout (not glassmorphism AppShell)
-  if (pathname === "/") {
+  // Landing Page at root "/" and "/login" use their own standalone layouts
+  if (pathname === "/" || pathname === "/login") {
     return <>{children}</>;
   }
+
+  const hideProtectedContent = isProtectedRoute(pathname) && authStatus !== "authenticated";
 
   const isNavActive = (href: string) => {
     if (href === "/dashboard") return pathname === "/dashboard";
@@ -214,6 +222,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </Link>
               )}
             </div>
+            {authStatus === "authenticated" && (
+              <div className="mt-3 flex items-center justify-between border-t border-white/20 pt-3">
+                <span className="truncate text-[12px] font-medium text-[#F7F5EF]/90">
+                  @{user?.username || "admin"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void logout()}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#F7F5EF]/18 px-3 text-[12px] font-semibold text-[#F7F5EF] transition-colors hover:bg-[#D14A34]"
+                >
+                  <LogoutIcon size={14} />
+                  <span>Keluar</span>
+                </button>
+              </div>
+            )}
           </div>
         </aside>
 
@@ -265,6 +288,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <span className="absolute top-2 right-2 h-2.5 w-2.5 rounded-full bg-[#E8412C]" />
                 )}
               </Link>
+              {authStatus === "authenticated" && (
+                <button
+                  type="button"
+                  onClick={() => void logout()}
+                  aria-label="Keluar dari akun"
+                  className="gw-pill-glass inline-flex h-[44px] items-center gap-1.5 px-3 text-[13px] font-semibold text-[#8E2618]"
+                >
+                  <LogoutIcon size={17} />
+                  <span className="hidden sm:inline">Keluar</span>
+                </button>
+              )}
             </div>
           </header>
 
@@ -293,7 +327,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           )}
 
-          <main className="min-w-0 flex-1">{children}</main>
+          <main className="min-w-0 flex-1">
+            {hideProtectedContent ? (
+              <div className="flex min-h-[60dvh] items-center justify-center">
+                <div className="gw-glass-readable flex items-center gap-3 px-5 py-4 text-[14px] font-medium text-[#242821]">
+                  <LockIcon size={18} className="text-[#526B42]" />
+                  <span>Memverifikasi sesi keamanan...</span>
+                </div>
+              </div>
+            ) : (
+              children
+            )}
+          </main>
         </div>
       </div>
 

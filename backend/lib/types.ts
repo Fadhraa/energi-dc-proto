@@ -50,7 +50,8 @@ export interface MeasurementResponse {
 
 export interface CommandRequest { target: CommandTarget; nilai: boolean }
 export interface CommandResponse { ok: true; perintah: Commands }
-export interface LoginResponse { token: string; expires_in: 43200 }
+export interface SessionUser { username: string; role: 'admin' }
+export interface LoginResponse { token: string; expires_in: 43200; user: SessionUser }
 
 export interface SharedSettings {
   totalThresholdW: number;
@@ -63,7 +64,9 @@ export interface SharedSettings {
 export type BackendEnv = Record<string, string | undefined>;
 export type RpcName = 'dc_health' | 'dc_ingest' | 'dc_command' | 'dc_snapshot' |
   'dc_history' | 'dc_settings' | 'dc_set_settings' | 'dc_alerts' |
-  'dc_alert_action' | 'dc_activities';
+  'dc_alert_action' | 'dc_activities' |
+  'dc_upsert_user' | 'dc_user_for_login' | 'dc_record_login_attempt' |
+  'dc_create_session' | 'dc_verify_session' | 'dc_revoke_session';
 export interface Database {
   rpc(name: RpcName, params?: Record<string, unknown>): Promise<unknown>;
 }

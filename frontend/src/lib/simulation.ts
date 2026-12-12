@@ -33,7 +33,6 @@ export const DEFAULT_CHANNEL_BASE_W: Record<ChannelId, number> = {
 
 export const DEFAULT_SETTINGS: GridWatchSettings = {
   dataSource: "auto",
-  apiBaseUrl: process.env.NEXT_PUBLIC_API_URL || "",
   totalThresholdW: 600,
   channelThresholds: {
     1: 220,
