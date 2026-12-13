@@ -141,10 +141,54 @@ try{
    await rpc('dc_revoke_session',{p_session_id:sid});
   }
  });
- await check('auth tables have RLS and block anon/authenticated',async()=>{
+ await check('telegram pairing lifecycle, one-time token enforcement, and alert cooldown/escalation/resolve',async()=>{
+  assert.equal((await rpc('dc_telegram_status',{p_username:'admin'})).connected,false);
+  const exp=new Date(Date.now()+600_000).toISOString();
+  await rpc('dc_telegram_create_link',{p_username:'admin',p_token_hash:'tg-hash-1',p_expires_at:exp});
+  const linked=await rpc('dc_telegram_complete_link',{p_token_hash:'tg-hash-1',p_chat_id:987654321,p_chat_type:'private',p_tg_username:'demo_user',p_display_name:'Demo User'});
+  assert.equal(linked.ok,true);
+  // One-time token cannot be reused
+  const reused=await rpc('dc_telegram_complete_link',{p_token_hash:'tg-hash-1',p_chat_id:111222,p_chat_type:'private',p_tg_username:'other',p_display_name:'Other'});
+  assert.equal(reused.ok,false);
+  const st=await rpc('dc_telegram_status',{p_username:'admin'});
+  assert.equal(st.connected,true);assert.equal(st.chat_id,987654321);assert.equal(st.telegram_username,'demo_user');
+  // Expired token rejected
+  await rpc('dc_telegram_create_link',{p_username:'admin',p_token_hash:'tg-hash-exp',p_expires_at:new Date(Date.now()-1000).toISOString()});
+  assert.equal((await rpc('dc_telegram_complete_link',{p_token_hash:'tg-hash-exp',p_chat_id:987654321,p_chat_type:'private',p_tg_username:'demo_user',p_display_name:'Demo User'})).ok,false);
+
+  // Reset settings to known thresholds (15W for ch 1, 30s cooldown) before testing warning -> critical -> resolved
+  await rpc('dc_set_settings',{p_settings:{totalThresholdW:50,channelThresholds:{'1':15,'2':15,'3':15,'4':15},channelNames:{'1':'Ruang Keluarga','2':'Ruang Kerja','3':'Kamar Tidur','4':'Taman'},tariffPerKwh:1500,cooldownSeconds:30}});
+  // Trigger warning -> pending -> mark notified -> cooldown suppresses -> escalate critical -> pending -> resolve -> pending once
+  await rpc('dc_ingest',{p_body:{kanal:[{ch:1,v:12,i:1.35,p:16.2}],led_on:false,relay_on:{}}});
+  const b1=await rpc('dc_telegram_pending_notifications');
+  assert.equal(b1.subscribers.length,1);
+  const alert1=b1.items.find(x=>x.channel===1&&!x.resolved);
+  assert.ok(alert1);assert.equal(alert1.severity,'warning');
+  await rpc('dc_telegram_mark_notified',{p_alert_id:alert1.id,p_severity:'warning',p_resolved:false});
+  const b2=await rpc('dc_telegram_pending_notifications');
+  assert.equal(b2.items.some(x=>x.id===alert1.id),false);
+  // Escalate to critical immediately triggers notification
+  await rpc('dc_ingest',{p_body:{kanal:[{ch:1,v:12,i:2.0,p:24.0}],led_on:false,relay_on:{}}});
+  const b3=await rpc('dc_telegram_pending_notifications');
+  const alertEsc=b3.items.find(x=>x.id===alert1.id);
+  assert.ok(alertEsc);assert.equal(alertEsc.severity,'critical');
+  await rpc('dc_telegram_mark_notified',{p_alert_id:alert1.id,p_severity:'critical',p_resolved:false});
+  // Resolve triggers resolved notification once
+  await rpc('dc_ingest',{p_body:{kanal:[{ch:1,v:12,i:0.5,p:6.0}],led_on:false,relay_on:{}}});
+  const b4=await rpc('dc_telegram_pending_notifications');
+  const alertRes=b4.items.find(x=>x.id===alert1.id&&x.resolved===true);
+  assert.ok(alertRes);
+  await rpc('dc_telegram_mark_notified',{p_alert_id:alert1.id,p_severity:'critical',p_resolved:true});
+  const b5=await rpc('dc_telegram_pending_notifications');
+  assert.equal(b5.items.some(x=>x.id===alert1.id),false);
+
+  await rpc('dc_telegram_disconnect',{p_username:'admin'});
+  assert.equal((await rpc('dc_telegram_status',{p_username:'admin'})).connected,false);
+ });
+ await check('auth and telegram tables have RLS and block anon/authenticated',async()=>{
   for(const role of ['anon','authenticated']){
    await pg.exec(`set role ${role}`);
-   for(const tbl of ['gridwatch_users','gridwatch_sessions','gridwatch_login_attempts']){
+   for(const tbl of ['gridwatch_users','gridwatch_sessions','gridwatch_login_attempts','gridwatch_telegram_links','gridwatch_telegram_subscriptions']){
     await assert.rejects(pg.query(`select * from public.${tbl}`),e=>e.code==='42501');
    }
    await pg.exec('reset role');

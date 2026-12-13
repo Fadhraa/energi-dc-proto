@@ -358,6 +358,25 @@ export function EyeOffIcon({ size = 18, ...props }: IconProps) {
   );
 }
 
+export function TelegramIcon({ size = 20, ...props }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.85}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M21.2 4.6L2.9 11.7C2.2 12 2.2 13 3 13.3L7.7 14.8L18.4 8.1L10.3 15.7L10 20.1C10 20.7 10.7 21 11.1 20.5L13.7 17.9L18.2 21.1C18.8 21.5 19.6 21.2 19.8 20.4L22.3 5.7C22.4 4.9 21.8 4.3 21.2 4.6Z" />
+    </svg>
+  );
+}
+
 export function ChannelTypeIcon({
   kind,
   size = 19,

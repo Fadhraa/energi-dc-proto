@@ -308,3 +308,83 @@ export function mapBackendToState(
     todayKwh: Number((energyWh / 1000).toFixed(3)),
   };
 }
+
+export interface TelegramStatus {
+  configured: boolean;
+  connected: boolean;
+  botUsername: string;
+  telegramUsername: string | null;
+  displayName: string | null;
+  linkedAt: string | null;
+}
+
+export async function fetchTelegramStatus(): Promise<TelegramStatus> {
+  const res = await fetch("/api/backend/telegram", {
+    method: "GET",
+    headers: { Accept: "application/json" },
+    credentials: "same-origin",
+    cache: "no-store",
+  });
+  if (res.status === 401) throw new UnauthorizedError();
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as TelegramStatus;
+}
+
+export async function createTelegramPairingLink(): Promise<{
+  url: string;
+  botUsername: string;
+  expires_at: string;
+  expires_in: number;
+}> {
+  const res = await fetch("/api/backend/telegram", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    credentials: "same-origin",
+    cache: "no-store",
+    body: JSON.stringify({ action: "create_link" }),
+  });
+  if (res.status === 401) throw new UnauthorizedError();
+  const body = (await res.json().catch(() => ({}))) as {
+    url?: string;
+    botUsername?: string;
+    expires_at?: string;
+    expires_in?: number;
+    error?: string;
+  };
+  if (!res.ok || !body.url) {
+    throw new Error(body.error || `HTTP ${res.status}`);
+  }
+  return {
+    url: body.url,
+    botUsername: body.botUsername || "GrindWatch_bot",
+    expires_at: body.expires_at || "",
+    expires_in: body.expires_in ?? 600,
+  };
+}
+
+export async function sendTelegramTest(): Promise<void> {
+  const res = await fetch("/api/backend/telegram", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    credentials: "same-origin",
+    cache: "no-store",
+    body: JSON.stringify({ action: "test" }),
+  });
+  if (res.status === 401) throw new UnauthorizedError();
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error || `HTTP ${res.status}`);
+  }
+}
+
+export async function disconnectTelegram(): Promise<void> {
+  const res = await fetch("/api/backend/telegram", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    credentials: "same-origin",
+    cache: "no-store",
+    body: JSON.stringify({ action: "disconnect" }),
+  });
+  if (res.status === 401) throw new UnauthorizedError();
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+}

@@ -317,3 +317,169 @@ test('proxy client ip signature validates only when secret and sig match', () =>
   assert.equal(verifyProxyIp('203.0.113.7', sig, undefined), '');
   assert.equal(verifyProxyIp('203.0.113.7', sig, '   '), '');
 });
+
+test('telegram webhook rejects missing/wrong secret and links valid start token', async () => {
+  const sentMessages = [];
+  const telegramLinks = new Map();
+  let linkedChatId = null;
+
+  const tgDb = {
+    rpc: async (name, params = {}) => {
+      if (name === 'dc_verify_session') {
+        return { valid: true, username: 'admin', role: 'admin', expires_at: new Date(Date.now() + 3600_000).toISOString() };
+      }
+      if (name === 'dc_telegram_status') {
+        return linkedChatId
+          ? { connected: true, chat_id: linkedChatId, telegram_username: 'fadhra', display_name: 'Fadhra', linked_at: new Date().toISOString() }
+          : { connected: false };
+      }
+      if (name === 'dc_telegram_create_link') {
+        telegramLinks.set(params.p_token_hash, true);
+        return { ok: true, expires_at: params.p_expires_at };
+      }
+      if (name === 'dc_telegram_complete_link') {
+        if (!telegramLinks.has(params.p_token_hash)) return { ok: false, reason: 'invalid_or_expired' };
+        telegramLinks.delete(params.p_token_hash);
+        linkedChatId = params.p_chat_id;
+        return { ok: true, username: 'admin' };
+      }
+      if (name === 'dc_telegram_disconnect') {
+        linkedChatId = null;
+        return { ok: true };
+      }
+      return { ok: true };
+    },
+  };
+
+  const tgApp = createApp({
+    env: {
+      ...env,
+      TELEGRAM_BOT_TOKEN: '123456:fake-bot-token',
+      TELEGRAM_BOT_USERNAME: 'GrindWatch_bot',
+      TELEGRAM_WEBHOOK_SECRET: 'tg-webhook-secret',
+    },
+    db: tgDb,
+    logger: { error: () => {} },
+    telegramFetch: async (url, init) => {
+      sentMessages.push({ url: String(url), body: JSON.parse(String(init?.body || '{}')) });
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    },
+  });
+
+  const adminToken = makeSessionToken({ sid: seededSid, username: 'admin', role: 'admin' }, env.SESSION_SECRET);
+
+  // 1. Unauthorized webhook rejected
+  const badWebhook = await tgApp(new Request('https://api.test/api/telegram-webhook', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-telegram-bot-api-secret-token': 'wrong' },
+    body: JSON.stringify({ message: { chat: { id: 999, type: 'private' }, text: '/start abc' } }),
+  }));
+  assert.equal(badWebhook.status, 401);
+
+  // 2. Create pairing link from authenticated dashboard
+  const createRes = await tgApp(new Request('https://api.test/api/telegram', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({ action: 'create_link' }),
+  }));
+  assert.equal(createRes.status, 200);
+  const created = await createRes.json();
+  assert.ok(created.url.startsWith('https://t.me/GrindWatch_bot?start='));
+  const rawToken = created.url.split('?start=')[1];
+
+  // 3. Complete pairing via Telegram webhook /start <token>
+  const okWebhook = await tgApp(new Request('https://api.test/api/telegram-webhook', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-telegram-bot-api-secret-token': 'tg-webhook-secret' },
+    body: JSON.stringify({
+      message: {
+        chat: { id: 777123, type: 'private' },
+        from: { username: 'fadhra', first_name: 'Fadhra' },
+        text: `/start ${rawToken}`,
+      },
+    }),
+  }));
+  assert.equal(okWebhook.status, 200);
+  assert.equal((await okWebhook.json()).linked, true);
+  assert.equal(sentMessages.length, 1);
+  assert.equal(sentMessages[0].body.chat_id, 777123);
+
+  // 4. Status reports connected without leaking chat_id
+  const statusRes = await tgApp(new Request('https://api.test/api/telegram', {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${adminToken}` },
+  }));
+  const statusBody = await statusRes.json();
+  assert.equal(statusBody.connected, true);
+  assert.equal(statusBody.telegramUsername, 'fadhra');
+  assert.equal('chat_id' in statusBody, false);
+
+  // 5. Test message & disconnect work
+  const testRes = await tgApp(new Request('https://api.test/api/telegram', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({ action: 'test' }),
+  }));
+  assert.equal(testRes.status, 200);
+  assert.equal(sentMessages.length, 2);
+
+  const discRes = await tgApp(new Request('https://api.test/api/telegram', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({ action: 'disconnect' }),
+  }));
+  assert.equal(discRes.status, 200);
+  assert.equal(linkedChatId, null);
+});
+
+test('ingest dispatches Telegram alert and still returns 200 if Telegram fails', async () => {
+  const marked = [];
+  let shouldFail = false;
+
+  const ingestDb = {
+    rpc: async (name, params = {}) => {
+      if (name === 'dc_ingest') return { ok: true, perintah: { led: false, relay1: false, relay2: false, relay3: false, relay4: false } };
+      if (name === 'dc_telegram_pending_notifications') {
+        return {
+          subscribers: [555111],
+          channelNames: { '1': 'Ruang Keluarga' },
+          items: [{ id: 42, channel: 1, severity: 'critical', measured_w: 22.5, threshold_w: 15, resolved: false, opened_at: new Date().toISOString() }],
+        };
+      }
+      if (name === 'dc_telegram_mark_notified') {
+        marked.push(params);
+        return { ok: true };
+      }
+      return { ok: true };
+    },
+  };
+
+  const ingestApp = createApp({
+    env: { ...env, TELEGRAM_BOT_TOKEN: '123456:fake-bot-token' },
+    db: ingestDb,
+    logger: { error: () => {} },
+    telegramFetch: async () => {
+      if (shouldFail) throw new Error('network down');
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    },
+  });
+
+  const payload = { kanal: [{ ch: 1, v: 12, i: 1.875, p: 22.5 }], led_on: false };
+  const okRes = await ingestApp(new Request('https://api.test/api/ingest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Device-Token': env.DEVICE_TOKEN },
+    body: JSON.stringify(payload),
+  }));
+  assert.equal(okRes.status, 200);
+  assert.equal(marked.length, 1);
+  assert.equal(marked[0].p_alert_id, 42);
+
+  shouldFail = true;
+  const resilientRes = await ingestApp(new Request('https://api.test/api/ingest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Device-Token': env.DEVICE_TOKEN },
+    body: JSON.stringify(payload),
+  }));
+  assert.equal(resilientRes.status, 200);
+  assert.equal(marked.length, 1);
+});

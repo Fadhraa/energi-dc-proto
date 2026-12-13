@@ -13,6 +13,7 @@ const ALLOWED_ENDPOINTS = new Set([
   "alerts",
   "activities",
   "perintah",
+  "telegram",
 ]);
 
 async function proxyRequest(

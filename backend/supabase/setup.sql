@@ -27,6 +27,9 @@ create table if not exists public.gridwatch_alerts(
  id bigint generated always as identity primary key,channel smallint not null check(channel between 0 and 4),severity text not null check(severity in('warning','critical')),
  measured_w real not null,threshold_w real not null,opened_at timestamptz not null default now(),last_seen_at timestamptz not null default now(),resolved_at timestamptz,acknowledged_at timestamptz,hidden_at timestamptz);
 alter table public.gridwatch_alerts enable row level security;
+alter table public.gridwatch_alerts add column if not exists last_notified_at timestamptz;
+alter table public.gridwatch_alerts add column if not exists last_notified_severity text;
+alter table public.gridwatch_alerts add column if not exists resolved_notified_at timestamptz;
 create unique index if not exists gridwatch_one_active_alert on public.gridwatch_alerts(channel) where resolved_at is null;
 create index if not exists gridwatch_alert_time on public.gridwatch_alerts(opened_at desc,id desc);
 create table if not exists public.gridwatch_activity_logs(
@@ -47,7 +50,17 @@ create index if not exists gridwatch_sessions_exp_idx on public.gridwatch_sessio
 create table if not exists public.gridwatch_login_attempts(
  key text primary key,attempts integer not null default 0,window_started_at timestamptz not null default now(),locked_until timestamptz);
 alter table public.gridwatch_login_attempts enable row level security;
-do $$declare t text;begin foreach t in array array['pengukuran','status_perangkat','perintah','gridwatch_settings','gridwatch_alerts','gridwatch_activity_logs','gridwatch_users','gridwatch_sessions','gridwatch_login_attempts'] loop
+create table if not exists public.gridwatch_telegram_links(
+ id uuid primary key default gen_random_uuid(),user_id uuid not null references public.gridwatch_users(id) on delete cascade,
+ token_hash text unique not null,expires_at timestamptz not null,used_at timestamptz,created_at timestamptz not null default now());
+alter table public.gridwatch_telegram_links enable row level security;
+create index if not exists gridwatch_telegram_links_user_idx on public.gridwatch_telegram_links(user_id);
+create table if not exists public.gridwatch_telegram_subscriptions(
+ user_id uuid primary key references public.gridwatch_users(id) on delete cascade,
+ chat_id bigint unique not null,chat_type text not null default 'private',telegram_username text,display_name text,
+ is_active boolean not null default true,linked_at timestamptz not null default now(),updated_at timestamptz not null default now());
+alter table public.gridwatch_telegram_subscriptions enable row level security;
+do $$declare t text;begin foreach t in array array['pengukuran','status_perangkat','perintah','gridwatch_settings','gridwatch_alerts','gridwatch_activity_logs','gridwatch_users','gridwatch_sessions','gridwatch_login_attempts','gridwatch_telegram_links','gridwatch_telegram_subscriptions'] loop
  execute format('revoke all on table public.%I from public,anon,authenticated',t);
  execute format('grant select,insert,update,delete on table public.%I to service_role',t);
  end loop;end$$;
@@ -204,6 +217,78 @@ begin perform pg_advisory_xact_lock(741903);
  update public.gridwatch_sessions set revoked_at=coalesce(revoked_at,now()) where id=p_session_id and revoked_at is null returning id into v_id;
  if v_id is not null then
   insert into public.gridwatch_activity_logs(event,message) values('logout','Sesi admin diakhiri (logout)');
+ end if;
+ return jsonb_build_object('ok',true);
+end$$;
+create or replace function public.dc_telegram_status(p_username text) returns jsonb language sql stable security invoker set search_path='' as $$
+ select coalesce(
+  (select jsonb_build_object('connected',true,'chat_id',s.chat_id,'chat_type',s.chat_type,'telegram_username',s.telegram_username,'display_name',s.display_name,'linked_at',s.linked_at)
+   from public.gridwatch_telegram_subscriptions s join public.gridwatch_users u on u.id=s.user_id
+   where u.username=lower(trim(coalesce(p_username,''))) and u.is_active and s.is_active),
+  '{"connected":false}'::jsonb);$$;
+create or replace function public.dc_telegram_create_link(p_username text,p_token_hash text,p_expires_at timestamptz) returns jsonb language plpgsql security invoker set search_path='' as $$
+declare v_uid uuid;
+begin perform pg_advisory_xact_lock(741903);
+ select id into v_uid from public.gridwatch_users where username=lower(trim(coalesce(p_username,''))) and is_active;
+ if v_uid is null or coalesce(p_token_hash,'')='' then raise exception 'invalid user or token';end if;
+ delete from public.gridwatch_telegram_links where expires_at<=now()-interval '1 hour' or (user_id=v_uid and used_at is null);
+ insert into public.gridwatch_telegram_links(user_id,token_hash,expires_at) values(v_uid,p_token_hash,p_expires_at);
+ return jsonb_build_object('ok',true,'expires_at',p_expires_at);
+end$$;
+create or replace function public.dc_telegram_complete_link(p_token_hash text,p_chat_id bigint,p_chat_type text,p_tg_username text,p_display_name text) returns jsonb language plpgsql security invoker set search_path='' as $$
+declare v_link public.gridwatch_telegram_links%rowtype;v_username text;
+begin perform pg_advisory_xact_lock(741903);
+ select l.* into v_link from public.gridwatch_telegram_links l join public.gridwatch_users u on u.id=l.user_id
+ where l.token_hash=p_token_hash and l.used_at is null and l.expires_at>now() and u.is_active;
+ if v_link.id is null then return jsonb_build_object('ok',false,'reason','invalid_or_expired');end if;
+ update public.gridwatch_telegram_links set used_at=now() where id=v_link.id;
+ delete from public.gridwatch_telegram_subscriptions where chat_id=p_chat_id and user_id<>v_link.user_id;
+ insert into public.gridwatch_telegram_subscriptions(user_id,chat_id,chat_type,telegram_username,display_name,is_active,linked_at,updated_at)
+ values(v_link.user_id,p_chat_id,coalesce(nullif(trim(p_chat_type),''),'private'),nullif(trim(coalesce(p_tg_username,'')),''),nullif(trim(coalesce(p_display_name,'')),''),true,now(),now())
+ on conflict(user_id) do update set chat_id=excluded.chat_id,chat_type=excluded.chat_type,telegram_username=excluded.telegram_username,display_name=excluded.display_name,is_active=true,linked_at=now(),updated_at=now();
+ select username into v_username from public.gridwatch_users where id=v_link.user_id;
+ insert into public.gridwatch_activity_logs(event,message) values('telegram_linked','Notifikasi Telegram berhasil dihubungkan');
+ return jsonb_build_object('ok',true,'username',v_username);
+end$$;
+create or replace function public.dc_telegram_disconnect(p_username text) returns jsonb language plpgsql security invoker set search_path='' as $$
+declare v_uid uuid;v_deleted integer;
+begin perform pg_advisory_xact_lock(741903);
+ select id into v_uid from public.gridwatch_users where username=lower(trim(coalesce(p_username,'')));
+ if v_uid is null then return jsonb_build_object('ok',true);end if;
+ delete from public.gridwatch_telegram_links where user_id=v_uid and used_at is null;
+ delete from public.gridwatch_telegram_subscriptions where user_id=v_uid;
+ get diagnostics v_deleted=row_count;
+ if v_deleted>0 then
+  insert into public.gridwatch_activity_logs(event,message) values('telegram_disconnected','Koneksi Telegram diputuskan');
+ end if;
+ return jsonb_build_object('ok',true);
+end$$;
+create or replace function public.dc_telegram_pending_notifications() returns jsonb language plpgsql stable security invoker set search_path='' as $$
+declare v_settings jsonb;v_cooldown integer;v_subs jsonb;v_items jsonb;
+begin
+ select value into v_settings from public.gridwatch_settings where id;
+ v_cooldown:=greatest(1,coalesce((v_settings->>'cooldownSeconds')::integer,30));
+ select coalesce(jsonb_agg(s.chat_id),'[]'::jsonb) into v_subs
+ from public.gridwatch_telegram_subscriptions s join public.gridwatch_users u on u.id=s.user_id
+ where s.is_active and u.is_active;
+ if jsonb_array_length(v_subs)=0 then
+  return jsonb_build_object('subscribers','[]'::jsonb,'channelNames',coalesce(v_settings->'channelNames','{}'::jsonb),'items','[]'::jsonb);
+ end if;
+ select coalesce(jsonb_agg(jsonb_build_object('id',a.id,'channel',a.channel,'severity',a.severity,'measured_w',a.measured_w,'threshold_w',a.threshold_w,'resolved',a.resolved_at is not null,'opened_at',a.opened_at,'resolved_at',a.resolved_at) order by a.opened_at asc,a.id asc),'[]'::jsonb) into v_items
+ from(
+  select * from public.gridwatch_alerts
+  where (resolved_at is null and (last_notified_at is null or (severity='critical' and coalesce(last_notified_severity,'')<>'critical') or last_notified_at<=now()-make_interval(secs=>v_cooldown)))
+     or (resolved_at is not null and last_notified_at is not null and resolved_notified_at is null)
+  order by opened_at asc,id asc limit 10
+ )a;
+ return jsonb_build_object('subscribers',v_subs,'channelNames',coalesce(v_settings->'channelNames','{}'::jsonb),'items',v_items);
+end$$;
+create or replace function public.dc_telegram_mark_notified(p_alert_id bigint,p_severity text,p_resolved boolean) returns jsonb language plpgsql security invoker set search_path='' as $$
+begin perform pg_advisory_xact_lock(741903);
+ if p_resolved then
+  update public.gridwatch_alerts set resolved_notified_at=now() where id=p_alert_id;
+ else
+  update public.gridwatch_alerts set last_notified_at=now(),last_notified_severity=p_severity where id=p_alert_id;
  end if;
  return jsonb_build_object('ok',true);
 end$$;

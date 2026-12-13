@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { ApiError, isCommandTarget, object, queryInteger, validateReading, validateSettings } from './validation.js';
 import { createSupabase } from './supabase.js';
 import {
@@ -9,6 +9,14 @@ import {
   verifyProxyIp,
   verifySessionToken,
 } from './auth.js';
+import {
+  extractTelegramDisplayName,
+  formatAlertTelegramMessage,
+  parseStartCommandToken,
+  sendTelegramMessage,
+  type PendingTelegramBatch,
+  type TelegramUpdate,
+} from './telegram.js';
 import type { AppOptions, BackendEnv, RequestHandler } from './types.js';
 
 const DEFAULT_ORIGINS =
@@ -52,6 +60,7 @@ export function createApp({
   now = () => Date.now(),
   logger = console,
   delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
+  telegramFetch = fetch,
 }: AppOptions = {}): RequestHandler {
   return async function handle(request) {
     const id = randomUUID();
@@ -224,7 +233,37 @@ export function createApp({
         if (!same(request.headers.get('x-device-token') || '', env.DEVICE_TOKEN)) {
           throw new ApiError(401, 'tidak_diizinkan');
         }
-        return respond(await db.rpc('dc_ingest', { p_body: validateReading(await jsonBody(request)) }));
+        const ingestResult = await db.rpc('dc_ingest', { p_body: validateReading(await jsonBody(request)) });
+        const botToken = env.TELEGRAM_BOT_TOKEN?.trim();
+        if (botToken) {
+          try {
+            const batch = (await db.rpc('dc_telegram_pending_notifications')) as PendingTelegramBatch | null;
+            const subscribers = Array.isArray(batch?.subscribers) ? batch.subscribers : [];
+            const items = Array.isArray(batch?.items) ? batch.items : [];
+            const channelNames = batch?.channelNames && typeof batch.channelNames === 'object' ? batch.channelNames : {};
+            if (subscribers.length > 0 && items.length > 0) {
+              for (const item of items) {
+                const text = formatAlertTelegramMessage(item, channelNames);
+                let delivered = false;
+                for (const chatId of subscribers) {
+                  if (await sendTelegramMessage(botToken, chatId, text, telegramFetch)) {
+                    delivered = true;
+                  }
+                }
+                if (delivered) {
+                  await db.rpc('dc_telegram_mark_notified', {
+                    p_alert_id: item.id,
+                    p_severity: item.severity,
+                    p_resolved: item.resolved,
+                  });
+                }
+              }
+            }
+          } catch (telegramError) {
+            logger.error(id, 'telegram_dispatch_failed', telegramError instanceof Error ? telegramError.message : 'unknown');
+          }
+        }
+        return respond(ingestResult);
       }
 
       if (path === '/api/perintah') {
@@ -282,6 +321,128 @@ export function createApp({
         method(request, ['GET']);
         await requireAuth();
         return respond(await db.rpc('dc_activities', { p_limit: queryInteger(url, 'limit', 100, 1, 500) }));
+      }
+
+      if (path === '/api/telegram') {
+        method(request, ['GET', 'POST']);
+        const session = await requireAuth();
+        const botToken = env.TELEGRAM_BOT_TOKEN?.trim() || '';
+        const botUsername = (env.TELEGRAM_BOT_USERNAME || 'GrindWatch_bot').trim().replace(/^@/, '');
+        const webhookSecret = env.TELEGRAM_WEBHOOK_SECRET?.trim() || '';
+        const configured = Boolean(botToken && botUsername && webhookSecret);
+
+        if (request.method === 'GET') {
+          const status = (await db.rpc('dc_telegram_status', { p_username: session.username })) as {
+            connected?: boolean;
+            telegram_username?: string | null;
+            display_name?: string | null;
+            linked_at?: string | null;
+          } | null;
+          return respond({
+            configured,
+            connected: status?.connected === true,
+            botUsername,
+            telegramUsername: status?.telegram_username ?? null,
+            displayName: status?.display_name ?? null,
+            linkedAt: status?.linked_at ?? null,
+          });
+        }
+
+        const body = await jsonBody(request);
+        const action = String(body.action || '');
+        if (action === 'create_link') {
+          if (!configured) {
+            throw new ApiError(500, 'konfigurasi_telegram_belum_lengkap');
+          }
+          const rawToken = randomBytes(24).toString('base64url');
+          const expiresAt = new Date(now() + 10 * 60 * 1000).toISOString();
+          await db.rpc('dc_telegram_create_link', {
+            p_username: session.username,
+            p_token_hash: sha256Hex(rawToken),
+            p_expires_at: expiresAt,
+          });
+          return respond({
+            ok: true,
+            url: `https://t.me/${botUsername}?start=${rawToken}`,
+            botUsername,
+            expires_at: expiresAt,
+            expires_in: 600,
+          });
+        }
+
+        if (action === 'test') {
+          if (!botToken) throw new ApiError(500, 'konfigurasi_telegram_belum_lengkap');
+          const status = (await db.rpc('dc_telegram_status', { p_username: session.username })) as {
+            connected?: boolean;
+            chat_id?: number;
+          } | null;
+          if (!status?.connected || typeof status.chat_id !== 'number') {
+            throw new ApiError(400, 'telegram_belum_terhubung');
+          }
+          const sent = await sendTelegramMessage(
+            botToken,
+            status.chat_id,
+            '✅ Tes Notifikasi GridWatch berhasil! Koneksi Telegram aktif dan siap menerima peringatan daya.',
+            telegramFetch,
+          );
+          if (!sent) throw new ApiError(502, 'gagal_kirim_telegram');
+          return respond({ ok: true });
+        }
+
+        if (action === 'disconnect') {
+          await db.rpc('dc_telegram_disconnect', { p_username: session.username });
+          return respond({ ok: true });
+        }
+
+        throw new ApiError(400, 'aksi_tidak_valid');
+      }
+
+      if (path === '/api/telegram-webhook') {
+        method(request, ['POST']);
+        const webhookSecret = env.TELEGRAM_WEBHOOK_SECRET?.trim() || '';
+        const providedSecret = request.headers.get('x-telegram-bot-api-secret-token') || '';
+        if (!webhookSecret || !same(providedSecret, webhookSecret)) {
+          throw new ApiError(401, 'tidak_diizinkan');
+        }
+        const update = (await jsonBody(request)) as TelegramUpdate;
+        const msg = update.message;
+        const chatId = msg?.chat?.id;
+        if (typeof chatId !== 'number' || !Number.isSafeInteger(chatId)) {
+          return respond({ ok: true, ignored: true });
+        }
+        const { isStart, token } = parseStartCommandToken(msg?.text);
+        if (!isStart) {
+          return respond({ ok: true, ignored: true });
+        }
+        const botToken = env.TELEGRAM_BOT_TOKEN?.trim() || '';
+        if (!token) {
+          if (botToken) {
+            await sendTelegramMessage(
+              botToken,
+              chatId,
+              'Halo! Untuk menghubungkan notifikasi GridWatch, buka menu Peringatan di dashboard web lalu klik tombol "Hubungkan ke Telegram Bot".',
+              telegramFetch,
+            );
+          }
+          return respond({ ok: true, linked: false });
+        }
+
+        const { username, displayName } = extractTelegramDisplayName(msg!);
+        const completed = (await db.rpc('dc_telegram_complete_link', {
+          p_token_hash: sha256Hex(token),
+          p_chat_id: chatId,
+          p_chat_type: msg?.chat?.type || 'private',
+          p_tg_username: username,
+          p_display_name: displayName,
+        })) as { ok?: boolean } | null;
+
+        if (botToken) {
+          const replyText = completed?.ok
+            ? '✅ Berhasil terhubung ke GridWatch! Notifikasi peringatan daya dan pemulihan akan dikirim otomatis ke chat ini.'
+            : '⚠️ Link pairing sudah kedaluwarsa atau pernah digunakan. Silakan klik "Hubungkan ke Telegram Bot" lagi di dashboard GridWatch.';
+          await sendTelegramMessage(botToken, chatId, replyText, telegramFetch);
+        }
+        return respond({ ok: true, linked: completed?.ok === true });
       }
 
       throw new ApiError(404, 'endpoint_tidak_ditemukan');

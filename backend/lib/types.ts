@@ -66,7 +66,9 @@ export type RpcName = 'dc_health' | 'dc_ingest' | 'dc_command' | 'dc_snapshot' |
   'dc_history' | 'dc_settings' | 'dc_set_settings' | 'dc_alerts' |
   'dc_alert_action' | 'dc_activities' |
   'dc_upsert_user' | 'dc_user_for_login' | 'dc_record_login_attempt' |
-  'dc_create_session' | 'dc_verify_session' | 'dc_revoke_session';
+  'dc_create_session' | 'dc_verify_session' | 'dc_revoke_session' |
+  'dc_telegram_status' | 'dc_telegram_create_link' | 'dc_telegram_complete_link' |
+  'dc_telegram_disconnect' | 'dc_telegram_pending_notifications' | 'dc_telegram_mark_notified';
 export interface Database {
   rpc(name: RpcName, params?: Record<string, unknown>): Promise<unknown>;
 }
@@ -78,4 +80,5 @@ export interface AppOptions {
   now?: () => number;
   logger?: Pick<Console, 'error'>;
   delay?: (milliseconds: number) => Promise<void>;
+  telegramFetch?: typeof fetch;
 }
