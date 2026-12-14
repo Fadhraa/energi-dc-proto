@@ -9,14 +9,16 @@
   "scripts": {
     "dev": "node --env-file-if-exists=.env --import tsx --watch server.ts",
     "start": "node --env-file-if-exists=.env dist/server.js",
-    "test": "node --import tsx --test test/api.test.js",
-    "test:database": "node --import tsx scripts/test-database.js",
+    "test": "node --import tsx --test test/api.test.js test/learning.test.ts test/automation.test.ts",
+    "test:database": "node --import tsx scripts/test-database.js && node --import tsx scripts/test-features.js",
     "simulate": "node --env-file-if-exists=.env scripts/simulate.js",
     "seed:admin": "node --env-file-if-exists=.env --import tsx scripts/seed-admin.ts",
     "telegram:webhook": "node --env-file-if-exists=.env --import tsx scripts/setup-telegram-webhook.ts",
     "tokens": "node scripts/tokens.js",
     "typecheck": "tsc --noEmit",
-    "build": "tsc -p tsconfig.build.json"
+    "build": "tsc -p tsconfig.build.json",
+    "lokal": "node --env-file-if-exists=.env --import tsx local-server.ts",
+    "esp32-tiruan": "node scripts/esp32-tiruan.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.1",

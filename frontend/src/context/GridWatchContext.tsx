@@ -83,6 +83,7 @@ interface GridWatchContextValue {
   activities: ActivityItem[];
   toasts: ToastItem[];
   dismissToast: (id: string) => void;
+  pushToast: (toast: Omit<ToastItem, "id">) => void;
   settings: GridWatchSettings;
   updateSettings: (patch: Partial<GridWatchSettings>) => void;
   resetSettings: () => void;
@@ -986,6 +987,7 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
       activities,
       toasts,
       dismissToast,
+      pushToast,
       settings,
       updateSettings,
       resetSettings,
@@ -1027,6 +1029,7 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
       notificationPermission,
       pollOnce,
       promptInstallPwa,
+      pushToast,
       refreshSession,
       resetSettings,
       resolveAlert,

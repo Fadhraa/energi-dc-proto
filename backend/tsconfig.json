@@ -12,6 +12,6 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true
   },
-  "include": ["api/**/*.ts", "lib/**/*.ts", "server.ts"],
+  "include": ["api/**/*.ts", "lib/**/*.ts", "server.ts", "local-server.ts"],
   "exclude": ["node_modules", "dist"]
 }

@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useGridWatch } from "@/context/GridWatchContext";
 import { formatDateTimeWIB, formatKwh, formatWatts } from "@/lib/format";
+import Link from "next/link";
 import { DownloadIcon } from "@/components/Icons";
 import { MultiChannelChart } from "@/components/MultiChannelChart";
 
@@ -74,6 +75,19 @@ export default function HistoryPage() {
           </p>
         </div>
 
+        <div className="flex flex-wrap gap-2 self-start sm:self-auto">
+        <Link
+          href="/history/forecast"
+          className="inline-flex min-h-[44px] items-center rounded-full bg-[#F7F5EF] px-5 text-[14px] font-semibold text-[#242821] shadow-xs transition-colors hover:bg-white"
+        >
+          Prediksi energi
+        </Link>
+        <Link
+          href="/history/energy"
+          className="inline-flex min-h-[44px] items-center rounded-full bg-[#F7F5EF] px-5 text-[14px] font-semibold text-[#242821] shadow-xs transition-colors hover:bg-white"
+        >
+          Analisis & anggaran
+        </Link>
         <button
           type="button"
           onClick={exportCsv}
@@ -83,6 +97,7 @@ export default function HistoryPage() {
           <DownloadIcon size={17} />
           <span>Unduh CSV</span>
         </button>
+        </div>
       </div>
 
       <MultiChannelChart

@@ -12,6 +12,8 @@ export interface ChannelInput {
   i: number;
   p: number;
   temperature_c: number | null;
+  /** Puncak arus dan lama lonjakan saat relay baru menyala (firmware baru). */
+  startup?: { peak_a: number; duration_ms: number | null } | null;
 }
 
 /** Normalized internally; the legacy input may omit optional report fields. */
@@ -68,7 +70,9 @@ export type RpcName = 'dc_health' | 'dc_ingest' | 'dc_command' | 'dc_snapshot' |
   'dc_upsert_user' | 'dc_user_for_login' | 'dc_record_login_attempt' |
   'dc_create_session' | 'dc_verify_session' | 'dc_revoke_session' |
   'dc_telegram_status' | 'dc_telegram_create_link' | 'dc_telegram_complete_link' |
-  'dc_telegram_disconnect' | 'dc_telegram_pending_notifications' | 'dc_telegram_mark_notified';
+  'dc_telegram_disconnect' | 'dc_telegram_pending_notifications' | 'dc_telegram_mark_notified' |
+  'dc_engine_load' | 'dc_engine_save' | 'dc_learning' | 'dc_learning_set' | 'dc_learning_event_action' |
+  'dc_learning_mark_notified' | 'dc_rule_change' | 'dc_daily_energy' | 'dc_extra' | 'dc_forecast_save' | 'dc_forecast_log';
 export interface Database {
   rpc(name: RpcName, params?: Record<string, unknown>): Promise<unknown>;
 }

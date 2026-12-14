@@ -1,14 +1,18 @@
 /*
-  Monitor Energi DC & Kontrol Beban 4 Kanal  —  ESP32 DevKit V1 (30 pin)
+  GridWatch — Monitor Energi DC & Kontrol Beban 4 Kanal  —  ESP32 DevKit V1 (30 pin)
 
   Disesuaikan dengan skematik KiCad:
     I2C   : SDA = GPIO21, SCL = GPIO22  (INA219 semua di +3V3)
     INA219: J3 = 0x40 (kanal 1), J4 = 0x41 (kanal 2), J5 = 0x44 (kanal 3), J6 = 0x45 (kanal 4)
     Relay : RELAY1 = GPIO33, RELAY2 = GPIO25, RELAY3 = GPIO26, RELAY4 = GPIO27
-    TFT   : DC = GPIO16, CS = GPIO17, SCK = GPIO18, MOSI = GPIO23  (belum dipakai di sketch ini)
+  Tidak ada layar fisik. Semua pemantauan lewat website.
 
-  Alur: baca 4 INA219 -> kirim JSON ke /api/ingest (HTTPS) -> balasan membawa perintah relay/LED
-        dari dashboard -> relay dan LED diatur.
+  Alur: baca 4 INA219 -> kirim JSON ke /api/ingest -> balasan membawa perintah relay/LED
+        dari website -> relay dan LED diatur.
+
+  Lonjakan saat menyala: setiap relay berubah OFF -> ON, arus kanal itu dibaca cepat selama
+  1,2 detik. Puncak arus dan lama sampai arus stabil dikirim pada kiriman berikutnya
+  (field "startup"). Server memakainya untuk Device Learning.
 
   Library (Arduino IDE > Library Manager):
     - "ArduinoJson"      oleh Benoit Blanchon (versi 7.x)
@@ -17,25 +21,20 @@
 */
 
 #include <WiFi.h>
+#include <WiFiClient.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 #include <Wire.h>
 #include <Adafruit_INA219.h>
 
-// Layar TFT (opsional). Perlu library "Adafruit ILI9341" + "Adafruit GFX Library".
-// Kalau library belum terpasang, bagian TFT otomatis dilewati dan sketch tetap bisa dikompilasi.
-#if __has_include(<Adafruit_ILI9341.h>)
-  #include <Adafruit_GFX.h>
-  #include <Adafruit_ILI9341.h>
-  #define ADA_TFT 1
-#endif
-
 // ================== ISI SESUAI MILIKMU ==================
 const char* WIFI_SSID    = "NAMA_HOTSPOT";
 const char* WIFI_PASS    = "PASSWORD_HOTSPOT";
+// Server online : "https://NAMA-PROJECT.vercel.app/api/ingest"
+// Mode lokal    : "http://IP-LAPTOP:3002/api/ingest" (lihat jendela `npm run lokal`, laptop dan ESP32 di Wi-Fi yang sama)
 const char* API_URL      = "https://NAMA-PROJECT.vercel.app/api/ingest";
-const char* DEVICE_TOKEN = "SAMA_DENGAN_DEVICE_TOKEN_DI_VERCEL";
+const char* DEVICE_TOKEN = "SAMA_DENGAN_DEVICE_TOKEN_DI_SERVER";
 // ========================================================
 
 // true  = baca INA219 sungguhan.
@@ -63,116 +62,22 @@ bool inaAda[4] = {false, false, false, false};
 const unsigned long INTERVAL_MS   = 3000;   // jeda antar pengiriman
 const unsigned long WIFI_RETRY_MS = 8000;   // jeda antar percobaan sambung ulang Wi-Fi
 
+// ---- Pengukuran lonjakan saat menyala ----
+const unsigned long STARTUP_WINDOW_MS = 1200;  // lama pembacaan cepat setelah relay menyala
+const unsigned long STARTUP_TAIL_MS   = 200;   // 200 ms terakhir dianggap arus stabil
+const float ARUS_MIN_A = 0.005f;               // di bawah ini dianggap tidak ada arus
+
 bool ledOn = false;
 bool relayOn[4] = {false, false, false, false};
 unsigned long lastSend = 0;
 unsigned long lastWifiTry = 0;
 
-// Nilai terakhir tiap kanal (dipakai layar TFT)
-float lastV[4], lastI[4], lastP[4];
-bool adaData[4] = {false, false, false, false};
-bool netOK = false;
-
-// ---- Layar TFT ILI9341 (sesuai skematik: SCK=18, MOSI=23, CS=17, DC=16) ----
-// SCK 18 dan MOSI 23 adalah pin SPI bawaan (VSPI) ESP32, jadi tidak perlu pengaturan khusus.
-const bool PAKAI_TFT = true;
-const int PIN_TFT_CS = 17;
-const int PIN_TFT_DC = 16;
-const int PIN_TFT_RST = -1;     // RST tidak ada di konektor: sambungkan RST modul ke 3V3 (atau ke EN)
-
-// Batas lokal untuk warna status di layar (dashboard punya pengaturan batas sendiri di browser).
-const float BATAS_ARUS_A[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-const float V_MIN = 11.0f, V_MAX = 13.0f;
-
-#ifdef ADA_TFT
-Adafruit_ILI9341 tft(&SPI, PIN_TFT_DC, PIN_TFT_CS, PIN_TFT_RST);
-bool tftSiap = false;
-
-// Warna kanal (RGB565) = warna yang sama dengan grafik di dashboard
-const uint16_t WARNA_KANAL[4] = {0x2BDA, 0xEB46, 0x1D6F, 0xED00};
-const uint16_t C_BG = ILI9341_BLACK, C_TEKS = ILI9341_WHITE, C_REDUP = 0x8410;
-const uint16_t C_OK = 0x07E0, C_CEK = 0xFEA0, C_BAHAYA = 0xF800;
-
-// -1 tidak ada data, 0 normal, 1 cek, 2 bahaya
-int levelKanal(int k) {
-  if (!adaData[k]) return -1;
-  int lv = 0;
-  float lim = BATAS_ARUS_A[k];
-  if (lastI[k] > lim) lv = 2;
-  else if (lastI[k] > 0.8f * lim) lv = 1;
-  if (relayOn[k]) {   // relay mati -> tegangan 0 V itu wajar
-    if (lastV[k] < V_MIN - 0.5f || lastV[k] > V_MAX + 0.5f) lv = 2;
-    else if ((lastV[k] < V_MIN || lastV[k] > V_MAX) && lv < 1) lv = 1;
-  }
-  return lv;
-}
-
-void tftTulis(int x, int y, uint8_t ukuran, uint16_t fg, const char* teks) {
-  tft.setTextSize(ukuran);
-  tft.setTextColor(fg, C_BG);   // latar ikut digambar, jadi angka lama tertimpa tanpa berkedip
-  tft.setCursor(x, y);
-  tft.print(teks);
-}
-
-void tftHeader(bool online) {
-  tft.fillRect(0, 0, 320, 26, 0x0841);
-  tft.setTextSize(2);
-  tft.setTextColor(C_TEKS, 0x0841);
-  tft.setCursor(8, 5);
-  tft.print("ENERGI DC");
-  tft.setTextSize(1);
-  tft.setTextColor(online ? C_OK : C_BAHAYA, 0x0841);
-  tft.setCursor(online ? 262 : 256, 9);
-  tft.print(online ? "ONLINE" : "OFFLINE");
-  tft.fillCircle(246, 13, 4, online ? C_OK : C_BAHAYA);
-}
-
-void tftKerangka() {
-  tft.fillScreen(C_BG);
-  tftHeader(false);
-  tftTulis(48, 32, 1, C_REDUP, "TEGANGAN");
-  tftTulis(124, 32, 1, C_REDUP, "ARUS");
-  tftTulis(194, 32, 1, C_REDUP, "DAYA");
-  tftTulis(252, 32, 1, C_REDUP, "STATUS");
-  tftTulis(298, 32, 1, C_REDUP, "R");
-  for (int k = 0; k < 4; k++) {
-    int y = 44 + k * 36;
-    tft.fillRect(0, y, 4, 30, WARNA_KANAL[k]);
-    tft.drawFastHLine(0, y + 32, 320, 0x2104);
-    char nama[4];
-    snprintf(nama, sizeof(nama), "B%d", k + 1);
-    tftTulis(10, y + 6, 2, C_TEKS, nama);
-  }
-  tftTulis(8, 214, 1, C_REDUP, "TOTAL DAYA");
-}
-
-void tftData() {
-  if (!tftSiap) return;
-  tftHeader(netOK);
-  char b[16];
-  float total = 0;
-  for (int k = 0; k < 4; k++) {
-    int y = 44 + k * 36;
-    int lv = levelKanal(k);
-    if (adaData[k]) {
-      snprintf(b, sizeof(b), "%5.2f", lastV[k]);  tftTulis(48, y + 6, 2, C_TEKS, b);
-      snprintf(b, sizeof(b), "%5.3f", lastI[k]);  tftTulis(124, y + 6, 2, C_TEKS, b);
-      snprintf(b, sizeof(b), "%5.2f", lastP[k]);  tftTulis(194, y + 6, 2, C_TEKS, b);
-      total += lastP[k];
-    } else {
-      tftTulis(48, y + 6, 2, C_REDUP, " --- ");
-      tftTulis(124, y + 6, 2, C_REDUP, " --- ");
-      tftTulis(194, y + 6, 2, C_REDUP, " --- ");
-    }
-    uint16_t wl = lv == 2 ? C_BAHAYA : lv == 1 ? C_CEK : lv == 0 ? C_OK : C_REDUP;
-    tftTulis(252, y + 10, 1, wl, lv == 2 ? "BAHAYA" : lv == 1 ? "CEK   " : lv == 0 ? "OK    " : "--    ");
-    tft.fillCircle(304, y + 14, 5, relayOn[k] ? C_OK : 0x4208);
-  }
-  snprintf(b, sizeof(b), "%6.2f W", total);
-  tftTulis(8, 224, 2, C_TEKS, b);
-  tftTulis(176, 228, 1, C_REDUP, "R = relay (hijau = nyala)");
-}
-#endif
+struct Startup {
+  bool ada;
+  float puncakA;
+  unsigned long durasiMs;
+};
+Startup startup[4] = {};
 
 void setLed(bool on) {
   ledOn = on;
@@ -184,9 +89,48 @@ void tulisRelay(int k, bool on) {
   digitalWrite(RELAY_PIN[k], (on == RELAY_AKTIF_LOW) ? LOW : HIGH);
 }
 
+float bacaArusA(int k) {
+  float mA = ina[k].getCurrent_mA();
+  if (fabsf(mA) < 1.5f) mA = 0.0f;    // buang derau kecil saat tanpa beban
+  return fabsf(mA) / 1000.0f;
+}
+
+// Baca arus secepat mungkin selama 1,2 detik setelah relay menyala.
+// Durasi = waktu sampai arus terakhir kali lebih dari 120% arus stabil.
+void ukurLonjakan(int k) {
+  startup[k].ada = false;
+  if (!PAKAI_SENSOR || !inaAda[k]) return;
+  unsigned long t0 = millis();
+  float puncak = 0, jumlahEkor = 0;
+  int nEkor = 0;
+  static float arus[400];
+  static unsigned long waktu[400];
+  int n = 0;
+  while (millis() - t0 < STARTUP_WINDOW_MS && n < 400) {
+    float a = bacaArusA(k);
+    unsigned long t = millis() - t0;
+    arus[n] = a;
+    waktu[n] = t;
+    n++;
+    if (a > puncak) puncak = a;
+    if (t >= STARTUP_WINDOW_MS - STARTUP_TAIL_MS) { jumlahEkor += a; nEkor++; }
+    delayMicroseconds(1500);
+  }
+  if (puncak < ARUS_MIN_A || nEkor == 0) return;   // beban tidak menarik arus
+  float stabil = jumlahEkor / nEkor;
+  unsigned long durasi = 0;
+  for (int j = 0; j < n; j++) {
+    if (arus[j] > stabil * 1.2f && arus[j] > ARUS_MIN_A) durasi = waktu[j];
+  }
+  startup[k] = {true, puncak, durasi};
+  Serial.printf("  Lonjakan kanal %d: puncak %.3f A, stabil %.3f A, %lu ms (%d sampel)\n", k + 1, puncak, stabil, durasi, n);
+}
+
 void setRelay(int k, bool on) {
+  bool baruMenyala = on && !relayOn[k];
   relayOn[k] = on;
   tulisRelay(k, on);
+  if (baruMenyala) ukurLonjakan(k);
 }
 
 void sambungWiFi(unsigned long timeoutMs) {
@@ -215,19 +159,16 @@ float simulasi(float base, float jitter) {
 // Baca satu kanal. Mengembalikan false jika kanal tidak punya data (sensor tidak terdeteksi).
 bool bacaKanal(int k, float &v, float &i, float &p) {
   if (!PAKAI_SENSOR) {
-    v = simulasi(12.0f, 0.15f);
-    i = relayOn[k] ? fabsf(simulasi(0.20f * (k + 1), 0.03f)) : 0.0f;
+    v = simulasi(5.0f, 0.05f);
+    i = relayOn[k] ? fabsf(simulasi(0.10f * (k + 1), 0.003f)) : 0.0f;
     p = v * i;
     return true;
   }
   if (!inaAda[k]) return false;
-
   v = ina[k].getBusVoltage_V();       // tegangan di sisi VIN- (sisi beban)
-  float mA = ina[k].getCurrent_mA();
-  if (fabsf(mA) < 1.5f) mA = 0.0f;    // buang derau kecil saat tanpa beban
-  i = fabsf(mA) / 1000.0f;
+  i = bacaArusA(k);
   p = v * i;
-  return true;
+  return isfinite(v) && isfinite(i);
 }
 
 // Susun JSON untuk /api/ingest. Kanal tanpa sensor dilewati.
@@ -237,20 +178,31 @@ String buatPayload(int &jumlahKanal) {
   doc["rssi"] = WiFi.RSSI();
   doc["led_on"] = ledOn;
 
+  // Status relay selalu dikirim, supaya server bisa mencocokkan relay dengan arus.
+  JsonObject relay = doc["relay_on"].to<JsonObject>();
+  for (int k = 0; k < 4; k++) {
+    char kunci[8];
+    snprintf(kunci, sizeof(kunci), "relay%d", k + 1);
+    relay[kunci] = relayOn[k];
+  }
+
   JsonArray kanal = doc["kanal"].to<JsonArray>();
   jumlahKanal = 0;
   for (int k = 0; k < 4; k++) {
     float v, i, p;
-    adaData[k] = bacaKanal(k, v, i, p);
-    if (!adaData[k]) continue;
-    lastV[k] = v; lastI[k] = i; lastP[k] = p;
+    if (!bacaKanal(k, v, i, p)) continue;
     JsonObject o = kanal.add<JsonObject>();
     o["ch"] = k + 1;
     o["v"] = roundf(v * 100.0f) / 100.0f;
     o["i"] = roundf(i * 1000.0f) / 1000.0f;
-    o["p"] = roundf(p * 100.0f) / 100.0f;
+    o["p"] = roundf(p * 1000.0f) / 1000.0f;
+    if (startup[k].ada) {
+      JsonObject s = o["startup"].to<JsonObject>();
+      s["peak_a"] = roundf(startup[k].puncakA * 1000.0f) / 1000.0f;
+      s["duration_ms"] = startup[k].durasiMs;
+    }
     jumlahKanal++;
-    Serial.printf("  K%d: %.2f V  %.3f A  %.2f W  (relay %s)\n", k + 1, v, i, p, relayOn[k] ? "ON" : "OFF");
+    Serial.printf("  K%d: %.2f V  %.3f A  %.3f W  (relay %s)\n", k + 1, v, i, p, relayOn[k] ? "ON" : "OFF");
   }
 
   String out;
@@ -270,8 +222,8 @@ void terapkanPerintah(JsonVariantConst perintah) {
     snprintf(kunci, sizeof(kunci), "relay%d", k + 1);
     JsonVariantConst r = perintah[kunci];
     if (r.is<bool>() && r.as<bool>() != relayOn[k]) {
+      Serial.printf("Perintah baru: RELAY %d %s\n", k + 1, r.as<bool>() ? "ON" : "OFF");
       setRelay(k, r.as<bool>());
-      Serial.printf("Perintah baru: RELAY %d %s\n", k + 1, relayOn[k] ? "ON" : "OFF");
     }
   }
 }
@@ -285,32 +237,39 @@ bool kirimDanSinkron() {
     return false;
   }
 
-  WiFiClientSecure client;
-  client.setInsecure();  // PROTOTIPE: sertifikat server tidak diperiksa. Untuk versi final, pasang sertifikat root.
+  bool https = strncmp(API_URL, "https://", 8) == 0;
+  WiFiClientSecure clientAman;
+  WiFiClient clientBiasa;
+  if (https) clientAman.setInsecure();  // PROTOTIPE: sertifikat server tidak diperiksa.
 
   HTTPClient http;
   http.setTimeout(8000);
-  if (!http.begin(client, API_URL)) {
-    Serial.println("http.begin gagal");
+  bool mulai = https ? http.begin(clientAman, API_URL) : http.begin(clientBiasa, API_URL);
+  if (!mulai) {
+    Serial.println("http.begin gagal. Periksa API_URL.");
     return false;
   }
   http.addHeader("Content-Type", "application/json");
   http.addHeader("x-device-token", DEVICE_TOKEN);
 
   int code = http.POST(payload);
+  bool ok = code == 200;
 
-  if (code == 200) {
+  if (ok) {
+    // Data lonjakan sudah diterima server, jangan dikirim ulang.
+    for (int k = 0; k < 4; k++) startup[k].ada = false;
     String body = http.getString();
     JsonDocument res;
     DeserializationError err = deserializeJson(res, body);
     if (!err) {
-      terapkanPerintah(res["perintah"]);
       Serial.printf("OK (200). %d kanal terkirim.\n", jumlah);
-    } else {
-      Serial.printf("Respons bukan JSON valid: %s\n", err.c_str());
+      http.end();
+      terapkanPerintah(res["perintah"]);
+      return true;
     }
+    Serial.printf("Respons bukan JSON valid: %s\n", err.c_str());
   } else if (code == 401) {
-    Serial.println("DITOLAK (401): DEVICE_TOKEN di sketch tidak sama dengan di Vercel.");
+    Serial.println("DITOLAK (401): DEVICE_TOKEN di sketch tidak sama dengan di server.");
   } else if (code > 0) {
     Serial.printf("Server membalas HTTP %d: %s\n", code, http.getString().c_str());
   } else {
@@ -318,7 +277,7 @@ bool kirimDanSinkron() {
   }
 
   http.end();
-  return code == 200;
+  return ok;
 }
 
 void setup() {
@@ -335,37 +294,21 @@ void setup() {
   setLed(false);
 
   Wire.begin(PIN_SDA, PIN_SCL);
-  Wire.setClock(100000);
+  Wire.setClock(400000);   // 400 kHz supaya pembacaan lonjakan lebih rapat
   if (PAKAI_SENSOR) {
     for (int k = 0; k < 4; k++) {
-      inaAda[k] = ina[k].begin();   // begin() sudah memakai kalibrasi 32 V / 2 A
+      inaAda[k] = ina[k].begin();   // begin() memakai kalibrasi 32 V / 2 A
       Serial.printf("INA219 kanal %d: %s\n", k + 1, inaAda[k] ? "terdeteksi" : "TIDAK terdeteksi");
     }
     // Kalibrasi lain (opsional, panggil setelah begin):
-    //   ina[k].setCalibration_32V_1A();   // resolusi lebih halus, maks 1 A
-    //   ina[k].setCalibration_16V_400mA();// untuk beban kecil, maks 400 mA
+    //   ina[k].setCalibration_32V_1A();    // resolusi lebih halus, maks 1 A
+    //   ina[k].setCalibration_16V_400mA(); // untuk beban kecil, maks 400 mA
   } else {
     Serial.println("MODE SIMULASI: data kanal dibuat acak.");
   }
 
-#ifdef ADA_TFT
-  if (PAKAI_TFT) {
-    tft.begin(20000000);          // 20 MHz: aman untuk kabel jumper. Naikkan ke 40 MHz bila kabel pendek.
-    tft.setRotation(1);           // mendatar 320 x 240
-    tftKerangka();
-    tftTulis(8, 100, 2, C_TEKS, "Menyambung Wi-Fi...");
-    tftSiap = true;
-  }
-#else
-  if (PAKAI_TFT) Serial.println("Library Adafruit ILI9341 belum terpasang: TFT dilewati.");
-#endif
-
   randomSeed(micros());
   sambungWiFi(20000);
-
-#ifdef ADA_TFT
-  if (tftSiap) { tftKerangka(); tftData(); }
-#endif
 }
 
 void loop() {
@@ -373,10 +316,6 @@ void loop() {
     if (millis() - lastWifiTry > WIFI_RETRY_MS) {
       lastWifiTry = millis();
       Serial.println("Wi-Fi putus, mencoba sambung ulang...");
-      netOK = false;
-#ifdef ADA_TFT
-      if (tftSiap) tftHeader(false);
-#endif
       WiFi.disconnect();
       WiFi.begin(WIFI_SSID, WIFI_PASS);
     }
@@ -386,9 +325,6 @@ void loop() {
 
   if (millis() - lastSend >= INTERVAL_MS) {
     lastSend = millis();
-    netOK = kirimDanSinkron();
-#ifdef ADA_TFT
-    tftData();   // gambar setelah perintah diterapkan, supaya status relay di layar ikut terbaru
-#endif
+    kirimDanSinkron();
   }
 }

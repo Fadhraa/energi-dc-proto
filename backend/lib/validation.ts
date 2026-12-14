@@ -50,7 +50,15 @@ export function validateReading(input: unknown): IngestPayload {
     const v = number(item.v, -100, 100, 'v');
     const i = number(item.i, -50, 50, 'i');
     const p = number(item.p === undefined ? v * i : item.p, -5000, 5000, 'p');
-    return { ch, v, i, p, temperature_c: item.temperature_c == null ? null : number(item.temperature_c, -55, 125, 'temperature_c') };
+    let startup: { peak_a: number; duration_ms: number | null } | null = null;
+    if (item.startup != null) {
+      const s = object(item.startup);
+      startup = {
+        peak_a: number(s.peak_a, 0, 50, 'startup.peak_a'),
+        duration_ms: s.duration_ms == null ? null : number(s.duration_ms, 0, 60000, 'startup.duration_ms'),
+      };
+    }
+    return { ch, v, i, p, temperature_c: item.temperature_c == null ? null : number(item.temperature_c, -55, 125, 'temperature_c'), startup };
   });
   if (body.led_on !== undefined && typeof body.led_on !== 'boolean') fail('led_on');
   const relay_on: RelayReports = {};

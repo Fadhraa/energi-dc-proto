@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useGridWatch } from "@/context/GridWatchContext";
 import type { ChannelId } from "@/types/gridwatch";
 import {
@@ -242,6 +243,12 @@ export default function DevicesPage() {
             Pantau keempat kanal secara real-time, kontrol relay, dan atur nama
             serta batas daya tiap perangkat.
           </p>
+          <Link
+            href="/devices/automation"
+            className="mt-2 inline-flex min-h-[36px] items-center text-[13px] font-semibold text-gw-text-header underline-offset-2 hover:underline"
+          >
+            Timer & aturan otomatis →
+          </Link>
         </div>
 
         <div className="gw-pill-glass inline-flex items-center gap-3 self-start px-4 py-1.5 sm:self-auto">
@@ -391,6 +398,13 @@ export default function DevicesPage() {
                     }}
                   />
                 </div>
+
+                <Link
+                  href={`/devices/${ch.id}`}
+                  className="mt-3 inline-flex min-h-[32px] items-center text-[13px] font-semibold text-[#526B42] hover:underline"
+                >
+                  Detail & latih pola →
+                </Link>
               </div>
             </article>
           );

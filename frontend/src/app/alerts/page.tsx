@@ -6,6 +6,7 @@ import { useGridWatch } from "@/context/GridWatchContext";
 import { formatDateTimeWIB, formatWatts } from "@/lib/format";
 import { AlertIcon, BellIcon } from "@/components/Icons";
 import { TelegramIntegrationCard } from "@/components/TelegramIntegrationCard";
+import { PatternEvents } from "@/components/learning/PatternEvents";
 
 export default function AlertsPage() {
   const {
@@ -98,6 +99,8 @@ export default function AlertsPage() {
 
       {/* Telegram Bot Integration */}
       <TelegramIntegrationCard />
+
+      <PatternEvents />
 
       {/* Alert List */}
       <section className="gw-glass-readable p-5">

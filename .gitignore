@@ -1,30 +1,28 @@
-<<<<<<< HEAD
-node_modules
+# OS & editor
+.DS_Store
+Thumbs.db
+
+# Environment & secrets
 .env
 .env.local
-.vercel
+.env.*.local
+
+# Dependencies & build
+node_modules/
+.next/
+out/
+dist/
+.vercel/
+*.tsbuildinfo
+
+# Data mode lokal (database, token, sandi lokal)
+backend/.lokal/
 
 # ML
 ml/.env
 ml/model/
 ml/model_sim/
 ml/data*.csv
-=======
-# OS & Editor
-.DS_Store
-Thumbs.db
-
-# Environment & Secrets
-.env
-.env.local
-.env.*.local
-
-# Dependencies & Build
-node_modules/
-.next/
-out/
-.vercel/
->>>>>>> frontend
 __pycache__/
 docs/instagram
 docs/superpowers

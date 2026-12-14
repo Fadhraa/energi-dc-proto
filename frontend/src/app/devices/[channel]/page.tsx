@@ -15,6 +15,8 @@ import {
 import { ChannelTypeIcon } from "@/components/Icons";
 import { ToggleSwitch } from "@/components/ToggleSwitch";
 import { PowerChart } from "@/components/PowerChart";
+import { DeviceLearningCard } from "@/components/learning/DeviceLearningCard";
+import { ChannelTimerCard } from "@/components/learning/TimerControl";
 
 export default function ChannelDetailPage() {
   const params = useParams();
@@ -149,6 +151,10 @@ export default function ChannelDetailPage() {
         thresholdW={channel.thresholdW}
         title={`Riwayat Daya Kanal ${channel.id} (W)`}
       />
+
+      <DeviceLearningCard channelId={validId} channelName={channel.name} />
+
+      <ChannelTimerCard channelId={validId} disabled={controlLocked} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Quick Per-Channel Threshold Editor */}

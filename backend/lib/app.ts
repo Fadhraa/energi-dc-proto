@@ -18,6 +18,7 @@ import {
   type TelegramUpdate,
 } from './telegram.js';
 import type { AppOptions, BackendEnv, RequestHandler } from './types.js';
+import { handleFeatureRoute, runEngine } from './features.js';
 
 const DEFAULT_ORIGINS =
   'https://gridwatch-frontend-omega.vercel.app,https://frontend-ten-rho-31.vercel.app,http://localhost:3000,http://localhost:3001';
@@ -233,7 +234,8 @@ export function createApp({
         if (!same(request.headers.get('x-device-token') || '', env.DEVICE_TOKEN)) {
           throw new ApiError(401, 'tidak_diizinkan');
         }
-        const ingestResult = await db.rpc('dc_ingest', { p_body: validateReading(await jsonBody(request)) });
+        const reading = validateReading(await jsonBody(request));
+        const ingestResult = (await db.rpc('dc_ingest', { p_body: reading })) as Record<string, unknown>;
         const botToken = env.TELEGRAM_BOT_TOKEN?.trim();
         if (botToken) {
           try {
@@ -262,6 +264,13 @@ export function createApp({
           } catch (telegramError) {
             logger.error(id, 'telegram_dispatch_failed', telegramError instanceof Error ? telegramError.message : 'unknown');
           }
+        }
+        // Device Learning dan otomatisasi. Kegagalan di sini tidak membatalkan data yang sudah tersimpan.
+        try {
+          const perintah = await runEngine(reading, { db, now: now(), botToken, telegramFetch, logger });
+          if (perintah) ingestResult.perintah = perintah;
+        } catch (engineError) {
+          logger.error(id, 'engine_failed', engineError instanceof Error ? engineError.message : 'unknown');
         }
         return respond(ingestResult);
       }
@@ -443,6 +452,19 @@ export function createApp({
           await sendTelegramMessage(botToken, chatId, replyText, telegramFetch);
         }
         return respond({ ok: true, linked: completed?.ok === true });
+      }
+
+      if (['/api/learning', '/api/automation', '/api/energy', '/api/forecast'].includes(path)) {
+        method(request, ['GET', 'POST', 'PUT']);
+        await requireAuth();
+        const result = await handleFeatureRoute(path, request, url, {
+          db,
+          now,
+          body: () => jsonBody(request),
+          botToken: env.TELEGRAM_BOT_TOKEN?.trim() || undefined,
+          telegramFetch,
+        });
+        if (result !== undefined) return respond(result);
       }
 
       throw new ApiError(404, 'endpoint_tidak_ditemukan');

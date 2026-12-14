@@ -3,6 +3,7 @@ import { DM_Sans, DM_Serif_Display } from "next/font/google";
 import "./globals.css";
 import { GridWatchProvider } from "@/context/GridWatchContext";
 import { AppShell } from "@/components/AppShell";
+import { LearningNotifier } from "@/components/learning/PatternEvents";
 
 const dmSans = DM_Sans({
   subsets: ["latin"],
@@ -57,6 +58,7 @@ export default function RootLayout({
     <html lang="id" className={`${dmSans.variable} ${dmSerif.variable}`}>
       <body>
         <GridWatchProvider>
+          <LearningNotifier />
           <AppShell>{children}</AppShell>
         </GridWatchProvider>
       </body>
