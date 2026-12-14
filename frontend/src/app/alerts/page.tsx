@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useGridWatch } from "@/context/GridWatchContext";
 import { formatDateTimeWIB, formatWatts } from "@/lib/format";
-import { AlertIcon, BellIcon, BoltIcon } from "@/components/Icons";
+import { AlertIcon, BellIcon } from "@/components/Icons";
 import { TelegramIntegrationCard } from "@/components/TelegramIntegrationCard";
 
 export default function AlertsPage() {
@@ -14,9 +14,6 @@ export default function AlertsPage() {
     clearResolvedAlerts,
     notificationPermission,
     enableNotifications,
-    sendTestNotification,
-    triggerPowerSpike,
-    spikeActive,
     settings,
     totalPowerW,
   } = useGridWatch();
@@ -84,9 +81,9 @@ export default function AlertsPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {notificationPermission !== "granted" &&
-              notificationPermission !== "unsupported" && (
+          {notificationPermission !== "granted" &&
+            notificationPermission !== "unsupported" && (
+              <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => void enableNotifications()}
@@ -94,29 +91,8 @@ export default function AlertsPage() {
                 >
                   Aktifkan Notifikasi
                 </button>
-              )}
-
-            <button
-              type="button"
-              onClick={() => void sendTestNotification()}
-              className="min-h-[44px] rounded-full border border-[#35462F]/25 bg-[#F7F5EF] px-4 text-[13px] font-semibold text-[#242821] transition-colors hover:bg-white"
-            >
-              Tes Notifikasi
-            </button>
-
-            <button
-              type="button"
-              onClick={triggerPowerSpike}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#D7B36A] px-4 text-[13px] font-semibold text-[#242821] transition-opacity hover:opacity-95"
-            >
-              <BoltIcon size={16} />
-              <span>
-                {spikeActive
-                  ? "Lonjakan Aktif (15 dtk)"
-                  : "Simulasikan Lonjakan Daya"}
-              </span>
-            </button>
-          </div>
+              </div>
+            )}
         </div>
       </section>
 
@@ -174,9 +150,8 @@ export default function AlertsPage() {
               Tidak ada peringatan pada filter ini.
             </p>
             <p className="mt-1 text-[13px] text-[#5E655A]">
-              Kondisi daya saat ini normal di bawah batas. Klik{" "}
-              <strong>Simulasikan Lonjakan Daya</strong> di atas untuk menguji
-              peringatan batas daya secara langsung.
+              Kondisi daya saat ini normal di bawah batas. Peringatan akan muncul
+              otomatis saat total daya atau batas tiap kanal terlampaui.
             </p>
           </div>
         ) : (

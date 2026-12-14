@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useGridWatch } from "@/context/GridWatchContext";
 import type { ChannelId } from "@/types/gridwatch";
 import {
@@ -12,9 +11,7 @@ import {
   formatWatts,
 } from "@/lib/format";
 import {
-  ArrowRightIcon,
   ChannelTypeIcon,
-  ClockIcon,
   SettingsIcon,
   WifiIcon,
   WifiOffIcon,
@@ -27,19 +24,28 @@ import {
 
 const CHANNEL_IDS: ChannelId[] = [1, 2, 3, 4];
 
-interface ThresholdsFormProps {
+interface ChannelConfigFormProps {
   channelNames: Record<ChannelId, string>;
   channelThresholds: Record<ChannelId, number>;
-  onSaveAll: (nextThresholds: Record<ChannelId, number>) => void;
+  onSaveAll: (next: {
+    channelNames: Record<ChannelId, string>;
+    channelThresholds: Record<ChannelId, number>;
+  }) => void;
 }
 
 // Isolated with React.memo so typing never re-renders the 4-line chart and 3s telemetry ticks never reset/re-render inputs
-const AllChannelThresholdsForm = React.memo(function AllChannelThresholdsForm({
+const AllChannelConfigForm = React.memo(function AllChannelConfigForm({
   channelNames,
   channelThresholds,
   onSaveAll,
-}: ThresholdsFormProps) {
-  const [drafts, setDrafts] = useState<Record<ChannelId, string>>({
+}: ChannelConfigFormProps) {
+  const [nameDrafts, setNameDrafts] = useState<Record<ChannelId, string>>({
+    1: channelNames[1],
+    2: channelNames[2],
+    3: channelNames[3],
+    4: channelNames[4],
+  });
+  const [limitDrafts, setLimitDrafts] = useState<Record<ChannelId, string>>({
     1: String(channelThresholds[1]),
     2: String(channelThresholds[2]),
     3: String(channelThresholds[3]),
@@ -48,7 +54,16 @@ const AllChannelThresholdsForm = React.memo(function AllChannelThresholdsForm({
   const [savedNotice, setSavedNotice] = useState(false);
 
   useEffect(() => {
-    setDrafts({
+    setNameDrafts({
+      1: channelNames[1],
+      2: channelNames[2],
+      3: channelNames[3],
+      4: channelNames[4],
+    });
+  }, [channelNames]);
+
+  useEffect(() => {
+    setLimitDrafts({
       1: String(channelThresholds[1]),
       2: String(channelThresholds[2]),
       3: String(channelThresholds[3]),
@@ -58,98 +73,128 @@ const AllChannelThresholdsForm = React.memo(function AllChannelThresholdsForm({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed: Record<ChannelId, number> = { ...channelThresholds };
+    const nextNames: Record<ChannelId, string> = { ...channelNames };
+    const nextThresholds: Record<ChannelId, number> = { ...channelThresholds };
     for (const id of CHANNEL_IDS) {
-      const val = Number(drafts[id]);
+      const cleanedName = nameDrafts[id].trim();
+      if (cleanedName.length > 0) {
+        nextNames[id] = cleanedName;
+      }
+      const val = Number(limitDrafts[id]);
       if (!Number.isNaN(val) && val > 0) {
-        parsed[id] = val;
+        nextThresholds[id] = val;
       }
     }
-    onSaveAll(parsed);
+    onSaveAll({ channelNames: nextNames, channelThresholds: nextThresholds });
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2600);
   };
 
   return (
     <section
-      aria-label="Atur batas daya semua perangkat"
-      className="gw-glass-readable flex h-full flex-col justify-between p-5 sm:p-6"
+      aria-label="Atur nama dan batas daya perangkat"
+      className="gw-glass-readable p-5 sm:p-6"
     >
-      <div>
-        <div className="mb-3 flex items-center gap-2.5">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#E3E9DA] text-[#526B42]">
-            <SettingsIcon size={17} />
-          </span>
-          <h2 className="text-[17px] font-semibold tracking-tight text-gw-text-card">
-            Atur Batas Daya Perangkat
-          </h2>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#E3E9DA] text-[#526B42]">
+              <SettingsIcon size={17} />
+            </span>
+            <h2 className="text-[17px] font-semibold tracking-tight text-gw-text-card">
+              Atur Nama & Batas Daya Perangkat
+            </h2>
+          </div>
+          <p className="mt-1.5 text-[13px] text-gw-text-muted">
+            Ubah nama beban/ruangan dan batas maksimal daya (Watt) tiap kanal
+            untuk notifikasi otomatis (mendukung desimal 0,1 W).
+          </p>
         </div>
-
-        <p className="mb-4 text-[13px] text-gw-text-muted">
-          Tentukan batas maksimal daya (Watt) tiap kanal untuk notifikasi
-          otomatis (mendukung desimal 0,1 W).
-        </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="flex flex-1 flex-col justify-between gap-4">
-        <div className="space-y-2.5">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {CHANNEL_IDS.map((id) => (
             <div
               key={id}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-white/55 bg-[#F7F5EF]/70 px-3.5 py-2.5"
+              className="rounded-2xl border border-white/55 bg-[#F7F5EF]/75 p-4"
             >
-              <label
-                htmlFor={`device-limit-${id}`}
-                className="flex min-w-0 flex-1 items-center gap-2.5"
-              >
+              <div className="mb-3 flex items-center gap-2">
                 <span
                   className="h-2.5 w-2.5 shrink-0 rounded-full"
                   style={{ backgroundColor: CHANNEL_LINE_COLORS[id] }}
                 />
-                <span className="min-w-0">
-                  <span className="block truncate text-[14px] font-semibold text-gw-text-card">
-                    {channelNames[id]}
-                  </span>
-                  <span className="block text-[11px] text-gw-text-muted">
-                    Kanal {id}
-                  </span>
+                <span className="text-[12px] font-semibold tracking-wide text-[#526B42] uppercase">
+                  Kanal {id}
                 </span>
-              </label>
+              </div>
 
-              <div className="flex shrink-0 items-center gap-1.5">
-                <input
-                  id={`device-limit-${id}`}
-                  type="number"
-                  min="0.1"
-                  step="0.1"
-                  value={drafts[id]}
-                  onChange={(e) =>
-                    setDrafts((prev) => ({ ...prev, [id]: e.target.value }))
-                  }
-                  className="tabular-nums w-24 rounded-xl border border-[#35462F]/20 bg-white px-3 py-1.5 text-right text-[14px] font-semibold text-gw-text-card sm:w-28"
-                />
-                <span className="text-[12px] font-semibold text-gw-text-muted">
-                  W
-                </span>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_132px]">
+                <div>
+                  <label
+                    htmlFor={`device-name-${id}`}
+                    className="block text-[12px] font-medium text-gw-text-muted"
+                  >
+                    Nama Perangkat
+                  </label>
+                  <input
+                    id={`device-name-${id}`}
+                    type="text"
+                    maxLength={40}
+                    value={nameDrafts[id]}
+                    onChange={(e) =>
+                      setNameDrafts((prev) => ({ ...prev, [id]: e.target.value }))
+                    }
+                    className="mt-1 w-full rounded-xl border border-[#35462F]/20 bg-white px-3 py-2 text-[14px] font-medium text-gw-text-card"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor={`device-limit-${id}`}
+                    className="block text-[12px] font-medium text-gw-text-muted"
+                  >
+                    Batas Daya
+                  </label>
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <input
+                      id={`device-limit-${id}`}
+                      type="number"
+                      min="0.1"
+                      step="0.1"
+                      value={limitDrafts[id]}
+                      onChange={(e) =>
+                        setLimitDrafts((prev) => ({
+                          ...prev,
+                          [id]: e.target.value,
+                        }))
+                      }
+                      className="tabular-nums w-full rounded-xl border border-[#35462F]/20 bg-white px-3 py-2 text-right text-[14px] font-semibold text-gw-text-card"
+                    />
+                    <span className="text-[12px] font-semibold text-gw-text-muted">
+                      W
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
           ))}
         </div>
 
-        <div className="space-y-2.5 pt-1">
+        <div className="flex flex-wrap items-center gap-3 pt-1">
           <button
             type="submit"
-            className="min-h-[44px] w-full rounded-full bg-[#526B42] px-5 text-[14px] font-semibold text-[#F7F5EF] transition-opacity hover:opacity-95"
+            className="min-h-[44px] rounded-full bg-[#526B42] px-6 text-[14px] font-semibold text-[#F7F5EF] transition-opacity hover:opacity-95"
           >
-            Simpan Semua Batas
+            Simpan Pengaturan Perangkat
           </button>
 
           {savedNotice && (
             <p
               role="status"
-              className="rounded-xl bg-[#E3E9DA] px-3.5 py-2 text-center text-[13px] font-medium text-[#35462F]"
+              className="rounded-xl bg-[#E3E9DA] px-3.5 py-2 text-[13px] font-medium text-[#35462F]"
             >
-              Batas daya keempat perangkat berhasil disimpan.
+              Nama dan batas daya keempat perangkat berhasil disimpan.
             </p>
           )}
         </div>
@@ -164,7 +209,6 @@ export default function DevicesPage() {
     chartSeries,
     timeRange,
     setTimeRange,
-    activities,
     deviceStatus,
     connectionState,
     isSimulation,
@@ -179,9 +223,12 @@ export default function DevicesPage() {
   const controlLocked = !isSimulation && connectionState !== "online";
   const allOn = activeChannelsCount === channels.length;
 
-  const handleSaveAllThresholds = useCallback(
-    (nextThresholds: Record<ChannelId, number>) => {
-      updateSettings({ channelThresholds: nextThresholds });
+  const handleSaveAllChannelConfig = useCallback(
+    (next: {
+      channelNames: Record<ChannelId, string>;
+      channelThresholds: Record<ChannelId, number>;
+    }) => {
+      updateSettings(next);
     },
     [updateSettings]
   );
@@ -365,87 +412,12 @@ export default function DevicesPage() {
         height={250}
       />
 
-      {/* Row 3: Left = All-Device Threshold Form, Right = Combined Activity Log */}
-      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
-        <AllChannelThresholdsForm
-          channelNames={settings.channelNames}
-          channelThresholds={settings.channelThresholds}
-          onSaveAll={handleSaveAllThresholds}
-        />
-
-        <section
-          aria-label="Riwayat Aktivitas Semua Kanal"
-          className="gw-glass-readable flex h-full flex-col p-5 sm:p-6"
-        >
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#E3E9DA] text-[#526B42]">
-                <ClockIcon size={17} />
-              </span>
-              <h2 className="text-[17px] font-semibold tracking-tight text-gw-text-card">
-                Riwayat Aktivitas
-              </h2>
-            </div>
-            <Link
-              href="/history"
-              className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#526B42] hover:underline"
-            >
-              Lihat Semua
-              <ArrowRightIcon size={14} />
-            </Link>
-          </div>
-
-          <p className="mb-4 text-[13px] text-gw-text-muted">
-            Catatan jam penyalaan, pemadaman, dan peringatan batas daya dari
-            keempat kanal secara real-time.
-          </p>
-
-          <div className="flex-1 rounded-[18px] border border-white/55 bg-[#F7F5EF]/55 px-4 py-2">
-            {activities.length === 0 ? (
-              <div className="flex h-full min-h-[160px] flex-col items-center justify-center text-center">
-                <p className="text-[14px] font-medium text-gw-text-card">
-                  Belum ada aktivitas tercatat hari ini.
-                </p>
-                <p className="mt-1 text-[12px] text-gw-text-muted">
-                  Nyalakan atau matikan salah satu kanal di atas untuk mencatat
-                  waktu aktivitas otomatis.
-                </p>
-              </div>
-            ) : (
-              <ul className="divide-y divide-[#35462F]/10">
-                {activities.slice(0, 6).map((act) => (
-                  <li
-                    key={act.id}
-                    className="flex items-center justify-between gap-3 py-2.5 text-[13px]"
-                  >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{
-                          backgroundColor:
-                            act.tone === "critical"
-                              ? "#E8412C"
-                              : act.tone === "warning"
-                                ? "#D7B36A"
-                                : act.channelId
-                                  ? CHANNEL_LINE_COLORS[act.channelId]
-                                  : "#526B42",
-                        }}
-                      />
-                      <span className="truncate font-medium text-gw-text-card">
-                        {act.message}
-                      </span>
-                    </span>
-                    <span className="tabular-nums shrink-0 text-[12px] text-gw-text-muted">
-                      {formatDateTimeWIB(act.occurredAt)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </section>
-      </div>
+      {/* Row 3: Full-Width Channel Name & Threshold Form */}
+      <AllChannelConfigForm
+        channelNames={settings.channelNames}
+        channelThresholds={settings.channelThresholds}
+        onSaveAll={handleSaveAllChannelConfig}
+      />
     </div>
   );
 }

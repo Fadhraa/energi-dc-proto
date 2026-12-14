@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useGridWatch } from "@/context/GridWatchContext";
-import type { ChannelId, GridWatchSettings } from "@/types/gridwatch";
+import type { GridWatchSettings } from "@/types/gridwatch";
 import { formatWatts } from "@/lib/format";
 import { BellIcon, DownloadIcon } from "@/components/Icons";
 import { ToggleSwitch } from "@/components/ToggleSwitch";
@@ -16,7 +17,6 @@ export default function SettingsPage() {
     refreshNow,
     notificationPermission,
     enableNotifications,
-    sendTestNotification,
     canInstallPwa,
     isPwaInstalled,
     promptInstallPwa,
@@ -46,7 +46,7 @@ export default function SettingsPage() {
           Batas Daya, Notifikasi & PWA
         </h1>
         <p className="mt-1 text-[14px] text-gw-text-header-muted">
-          Sesuaikan ambang peringatan daya, nama kanal, tarif estimasi, dan
+          Sesuaikan batas total daya, jeda notifikasi, tarif estimasi, dan
           sumber data backend.
         </p>
       </div>
@@ -60,8 +60,14 @@ export default function SettingsPage() {
                 Batas Daya & Notifikasi
               </h2>
               <p className="text-[13px] text-[#5E655A]">
-                Atur batas total maupun per kanal (mendukung desimal 0,1 W untuk
-                miniatur 12V DC).
+                Atur batas total daya rumah (mendukung desimal 0,1 W). Untuk
+                mengatur nama & batas tiap kanal, buka{" "}
+                <Link
+                  href="/devices"
+                  className="font-semibold text-[#526B42] hover:underline"
+                >
+                  halaman Perangkat →
+                </Link>
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -157,89 +163,9 @@ export default function SettingsPage() {
                   onClick={() => void enableNotifications()}
                   className="min-h-[38px] rounded-full bg-[#526B42] px-4 text-[13px] font-semibold text-[#F7F5EF]"
                 >
-                  Izinkan Notifikasi
+                  Aktifkan Notifikasi
                 </button>
               )}
-            <button
-              type="button"
-              onClick={() => void sendTestNotification()}
-              className="min-h-[38px] rounded-full border border-[#35462F]/25 bg-white px-4 text-[13px] font-semibold text-[#242821]"
-            >
-              Tes Notifikasi
-            </button>
-          </div>
-        </section>
-
-        {/* Channel Names & Per-Channel Thresholds */}
-        <section className="gw-glass-readable p-5 sm:p-6">
-          <h2 className="font-serif-display text-[22px] text-[#242821]">
-            Label & Batas per Kanal
-          </h2>
-          <p className="mt-1 text-[13px] text-[#5E655A]">
-            Ubah nama ruangan/beban dan batas daya masing-masing dari 4 kanal.
-          </p>
-
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {([1, 2, 3, 4] as ChannelId[]).map((id) => (
-              <div
-                key={id}
-                className="rounded-2xl border border-[#35462F]/12 bg-[#F7F5EF]/80 p-4"
-              >
-                <p className="text-[12px] font-semibold text-[#526B42] uppercase">
-                  Kanal {id}
-                </p>
-                <div className="mt-2 space-y-2.5">
-                  <div>
-                    <label
-                      htmlFor={`ch-name-${id}`}
-                      className="block text-[12px] font-medium text-[#5E655A]"
-                    >
-                      Nama Tampilan
-                    </label>
-                    <input
-                      id={`ch-name-${id}`}
-                      type="text"
-                      value={form.channelNames[id]}
-                      onChange={(e) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          channelNames: {
-                            ...prev.channelNames,
-                            [id]: e.target.value,
-                          },
-                        }))
-                      }
-                      className="mt-1 w-full rounded-xl border border-[#35462F]/20 bg-white px-3 py-2 text-[14px] text-[#242821]"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor={`ch-limit-${id}`}
-                      className="block text-[12px] font-medium text-[#5E655A]"
-                    >
-                      Batas Daya (W)
-                    </label>
-                    <input
-                      id={`ch-limit-${id}`}
-                      type="number"
-                      min="0.1"
-                      step="0.1"
-                      value={form.channelThresholds[id]}
-                      onChange={(e) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          channelThresholds: {
-                            ...prev.channelThresholds,
-                            [id]: Math.max(0.1, Number(e.target.value) || 0),
-                          },
-                        }))
-                      }
-                      className="mt-1 w-full rounded-xl border border-[#35462F]/20 bg-white px-3 py-2 text-[14px] text-[#242821]"
-                    />
-                  </div>
-                </div>
-              </div>
-            ))}
           </div>
         </section>
 
