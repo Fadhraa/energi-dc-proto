@@ -91,7 +91,7 @@ export default function SettingsPage() {
                 Atur batas total daya rumah (mendukung desimal 0,1 W). Untuk
                 mengatur nama & batas tiap kanal, buka{" "}
                 <Link
-                  href="/devices"
+                  href="/devices?tab=config"
                   className="font-semibold text-[#526B42] hover:underline"
                 >
                   halaman Perangkat →

@@ -6,7 +6,7 @@ import { useGridWatch } from "@/context/GridWatchContext";
 import type { ChannelId } from "@/types/gridwatch";
 import { errorText, featuresApi, usePolling, type Rule } from "@/lib/features-api";
 
-function countdown(ms: number) {
+export function formatCountdown(ms: number) {
   const total = Math.max(0, Math.ceil(ms / 1000));
   const m = Math.floor(total / 60);
   const s = total % 60;
@@ -54,7 +54,7 @@ export function TimerControl({
     return (
       <div className="flex flex-wrap items-center gap-2">
         <span className="tabular-nums rounded-full bg-[#E3E9DA] px-3 py-1.5 text-[13px] font-semibold text-[#35462F]">
-          {left > 0 ? `Mati dalam ${countdown(left)}` : "Menunggu data ESP32…"}
+          {left > 0 ? `Mati dalam ${formatCountdown(left)}` : "Menunggu data ESP32…"}
         </span>
         <button type="button" disabled={busy} onClick={() => void run({ action: "extend", id: timer.id, minutes: 5 })} className="min-h-[36px] rounded-full bg-[#F7F5EF] px-3.5 text-[13px] font-semibold text-[#242821] shadow-xs hover:bg-white">
           +5 menit
@@ -104,7 +104,7 @@ export function ChannelTimerCard({ channelId, disabled }: { channelId: ChannelId
     <section className="gw-glass-readable p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-serif-display text-[21px] text-[#242821]">Timer & Otomatisasi</h2>
-        <Link href="/devices/automation" className="text-[13px] font-semibold text-[#526B42] hover:underline">
+        <Link href="/devices#buat-aturan" className="text-[13px] font-semibold text-[#526B42] hover:underline">
           Atur aturan
         </Link>
       </div>

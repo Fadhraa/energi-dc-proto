@@ -13,12 +13,17 @@ import {
 } from "@/lib/format";
 import {
   ChannelTypeIcon,
+  ClockIcon,
   SettingsIcon,
+  SlidersIcon,
   WifiIcon,
   WifiOffIcon,
 } from "@/components/Icons";
 import { ToggleSwitch } from "@/components/ToggleSwitch";
 import { CHANNEL_LINE_COLORS } from "@/components/MultiChannelChart";
+import { DevicesAutomationSection } from "@/components/learning/DevicesAutomationSection";
+import { formatCountdown } from "@/components/learning/TimerControl";
+import { featuresApi, usePolling, type Rule } from "@/lib/features-api";
 
 const CHANNEL_IDS: ChannelId[] = [1, 2, 3, 4];
 
@@ -201,9 +206,12 @@ const AllChannelConfigForm = React.memo(function AllChannelConfigForm({
   );
 });
 
+type DevicesTab = "automation" | "config";
+
 export default function DevicesPage() {
   const {
     channels,
+    totalPowerW,
     deviceStatus,
     connectionState,
     isSimulation,
@@ -214,6 +222,46 @@ export default function DevicesPage() {
     settings,
     updateSettings,
   } = useGridWatch();
+
+  const [activeTab, setActiveTab] = useState<DevicesTab>("automation");
+  const { data: rulesData, error: rulesError, setData: setRulesData } = usePolling(
+    () => featuresApi.rules(),
+    5000
+  );
+  const rules = rulesData?.rules ?? [];
+  const setRules = useCallback(
+    (next: Rule[]) => setRulesData({ rules: next }),
+    [setRulesData]
+  );
+
+  const hasActiveTimers = rules.some(
+    (r) => r.config.kind === "timer" && Boolean(r.state.due)
+  );
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!hasActiveTimers) return;
+    setNowMs(Date.now());
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [hasActiveTimers]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("tab") === "config") {
+      setActiveTab("config");
+    } else if (params.get("tab") === "automation") {
+      setActiveTab("automation");
+    }
+  }, []);
+
+  const selectTab = useCallback((next: DevicesTab) => {
+    setActiveTab(next);
+    if (typeof window === "undefined") return;
+    const url = next === "config" ? "/devices?tab=config" : "/devices";
+    window.history.replaceState(null, "", url);
+  }, []);
 
   const controlLocked = !isSimulation && connectionState !== "online";
   const allOn = activeChannelsCount === channels.length;
@@ -240,15 +288,9 @@ export default function DevicesPage() {
             Pemantauan & Kontrol Kanal
           </h1>
           <p className="mt-1 text-[14px] text-gw-text-header-muted">
-            Pantau keempat kanal secara real-time, kontrol relay, dan atur nama
-            serta batas daya tiap perangkat.
+            Pantau keempat kanal secara real-time, kontrol relay, pasang timer
+            atau aturan otomatis, dan kelola konfigurasi perangkat.
           </p>
-          <Link
-            href="/devices/automation"
-            className="mt-2 inline-flex min-h-[36px] items-center text-[13px] font-semibold text-gw-text-header underline-offset-2 hover:underline"
-          >
-            Timer & aturan otomatis →
-          </Link>
         </div>
 
         <div className="gw-pill-glass inline-flex items-center gap-3 self-start px-4 py-1.5 sm:self-auto">
@@ -327,6 +369,15 @@ export default function DevicesPage() {
               ? Math.min(100, Math.round((ch.powerW / ch.thresholdW) * 100))
               : 0;
           const lineColor = CHANNEL_LINE_COLORS[ch.id];
+          const activeTimer = rules.find(
+            (r) =>
+              r.config.kind === "timer" &&
+              r.config.target === ch.id &&
+              Boolean(r.state.due)
+          );
+          const timerLeftMs = activeTimer?.state.due
+            ? activeTimer.state.due - nowMs
+            : null;
 
           return (
             <article
@@ -399,24 +450,117 @@ export default function DevicesPage() {
                   />
                 </div>
 
-                <Link
-                  href={`/devices/${ch.id}`}
-                  className="mt-3 inline-flex min-h-[32px] items-center text-[13px] font-semibold text-[#526B42] hover:underline"
-                >
-                  Detail & latih pola →
-                </Link>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <Link
+                    href={`/devices/${ch.id}`}
+                    className="inline-flex min-h-[32px] items-center text-[13px] font-semibold text-[#526B42] hover:underline"
+                  >
+                    Detail & latih pola →
+                  </Link>
+                  {timerLeftMs !== null && (
+                    <button
+                      type="button"
+                      onClick={() => selectTab("automation")}
+                      title="Lihat timer aktif"
+                      className="tabular-nums inline-flex items-center gap-1 rounded-full bg-[#E3E9DA] px-2.5 py-1 text-[11px] font-semibold text-[#35462F] transition-colors hover:bg-[#D4DFC6]"
+                    >
+                      <ClockIcon size={12} />
+                      <span>
+                        {timerLeftMs > 0 ? formatCountdown(timerLeftMs) : "…"}
+                      </span>
+                    </button>
+                  )}
+                </div>
               </div>
             </article>
           );
         })}
       </section>
 
-      {/* Row 2: Full-Width Channel Name & Threshold Form */}
-      <AllChannelConfigForm
-        channelNames={settings.channelNames}
-        channelThresholds={settings.channelThresholds}
-        onSaveAll={handleSaveAllChannelConfig}
-      />
+      {/* Segmented Tabs: Timer & Otomatisasi | Nama & Batas Daya */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <div
+          role="tablist"
+          aria-label="Menu pengaturan dan otomatisasi perangkat"
+          className="gw-pill-glass inline-flex max-w-full flex-wrap items-center gap-1.5 p-1.5"
+        >
+          <button
+            type="button"
+            role="tab"
+            id="tab-automation"
+            aria-selected={activeTab === "automation"}
+            aria-controls="panel-automation"
+            onClick={() => selectTab("automation")}
+            className={`inline-flex min-h-[40px] items-center gap-2 rounded-full px-4 text-[13px] font-semibold transition-all sm:text-[14px] ${
+              activeTab === "automation"
+                ? "bg-[#526B42] text-[#F7F5EF] shadow-xs"
+                : "text-[#35462F] hover:bg-white/50"
+            }`}
+          >
+            <ClockIcon size={16} />
+            <span>Timer & Otomatisasi</span>
+            {rules.length > 0 && (
+              <span
+                className={`tabular-nums rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                  activeTab === "automation"
+                    ? "bg-white/20 text-[#F7F5EF]"
+                    : "bg-[#E3E9DA] text-[#35462F]"
+                }`}
+              >
+                {rules.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            id="tab-config"
+            aria-selected={activeTab === "config"}
+            aria-controls="panel-config"
+            onClick={() => selectTab("config")}
+            className={`inline-flex min-h-[40px] items-center gap-2 rounded-full px-4 text-[13px] font-semibold transition-all sm:text-[14px] ${
+              activeTab === "config"
+                ? "bg-[#526B42] text-[#F7F5EF] shadow-xs"
+                : "text-[#35462F] hover:bg-white/50"
+            }`}
+          >
+            <SlidersIcon size={16} />
+            <span>Nama & Batas Daya</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Tab Panels */}
+      {activeTab === "automation" ? (
+        <div
+          role="tabpanel"
+          id="panel-automation"
+          aria-labelledby="tab-automation"
+        >
+          <DevicesAutomationSection
+            rules={rules}
+            hasLoaded={rulesData !== null}
+            error={rulesError}
+            onRulesChange={setRules}
+            channels={channels}
+            channelNames={settings.channelNames}
+            totalPowerW={totalPowerW}
+            totalThresholdW={settings.totalThresholdW}
+            isSimulation={isSimulation}
+            connectionState={connectionState}
+            controlLocked={controlLocked}
+          />
+        </div>
+      ) : (
+        <div role="tabpanel" id="panel-config" aria-labelledby="tab-config">
+          <AllChannelConfigForm
+            channelNames={settings.channelNames}
+            channelThresholds={settings.channelThresholds}
+            onSaveAll={handleSaveAllChannelConfig}
+          />
+        </div>
+      )}
     </div>
   );
 }
