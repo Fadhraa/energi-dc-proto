@@ -269,7 +269,7 @@ export default function DashboardPage() {
               </div>
               <div className="mt-2 flex items-center justify-end">
                 <span className="rounded-full bg-[#F5EBD2] px-2.5 py-0.5 text-[11px] font-semibold text-[#6F531D] sm:text-[12px]">
-                  Simulasi tarif
+                  Rp {settings.tariffPerKwh.toLocaleString("id-ID")}/kWh
                 </span>
               </div>
             </article>

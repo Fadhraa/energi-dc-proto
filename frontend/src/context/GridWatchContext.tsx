@@ -33,6 +33,7 @@ import {
 } from "@/lib/simulation";
 import {
   checkAuthSession,
+  fetchBackendHistory,
   fetchBackendPengukuran,
   logoutSession,
   mapBackendToState,
@@ -139,7 +140,8 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
     createInitialSimChannels(DEFAULT_SETTINGS)
   );
   const [liveSeries, setLiveSeries] = useState<PowerPoint[]>([]);
-  const [todayEnergyKwh, setTodayEnergyKwh] = useState<number>(2.48);
+  const [todayEnergyKwh, setTodayEnergyKwh] = useState<number>(0);
+  const [yesterdayEnergyKwh, setYesterdayEnergyKwh] = useState<number>(0);
   const [deviceStatus, setDeviceStatus] = useState<DeviceStatus>({
     online: true,
     lastSeen: null,
@@ -549,9 +551,6 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
         );
         setDeviceStatus(mapped.deviceStatus);
         setLiveSeries(mapped.series);
-        if (mapped.todayKwh > 0) {
-          setTodayEnergyKwh(mapped.todayKwh);
-        }
         setLastSyncedAt(payload.server_time || new Date().toISOString());
         setConnectionState(
           mapped.deviceStatus.online ? "online" : "esp32_offline"
@@ -600,6 +599,38 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
     }, 3000);
     return () => clearInterval(interval);
   }, [authStatus, isHydrated, pollOnce, protectedRoute]);
+
+  const syncEnergyHistory = useCallback(async () => {
+    if (!protectedRouteRef.current || authStatus !== "authenticated") return;
+    const cfg = settingsRef.current;
+    if (cfg.dataSource === "simulation") return;
+    try {
+      const [todayRes, yesterdayRes] = await Promise.all([
+        fetchBackendHistory("today"),
+        fetchBackendHistory("yesterday"),
+      ]);
+      const todayVal = Number(todayRes.energy_kwh ?? 0);
+      const yesterdayVal = Number(yesterdayRes.energy_kwh ?? 0);
+      setTodayEnergyKwh(Number.isFinite(todayVal) && todayVal >= 0 ? todayVal : 0);
+      setYesterdayEnergyKwh(
+        Number.isFinite(yesterdayVal) && yesterdayVal >= 0 ? yesterdayVal : 0
+      );
+    } catch (err) {
+      if (err instanceof UnauthorizedError) {
+        handleUnauthorized();
+      }
+    }
+  }, [authStatus, handleUnauthorized]);
+
+  useEffect(() => {
+    if (!isHydrated || !protectedRoute || authStatus !== "authenticated") return;
+    if (settings.dataSource === "simulation") return;
+    void syncEnergyHistory();
+    const interval = setInterval(() => {
+      void syncEnergyHistory();
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [authStatus, isHydrated, protectedRoute, settings.dataSource, syncEnergyHistory]);
 
   const isSimulation =
     connectionState === "simulation" ||
@@ -945,7 +976,7 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
       totalPowerW,
       activeChannelsCount,
       todayEnergyKwh,
-      yesterdayEnergyKwh: 2.82,
+      yesterdayEnergyKwh: isSimulation ? 2.82 : yesterdayEnergyKwh,
       estimatedCostRp,
       timeRange,
       setTimeRange,
@@ -1005,6 +1036,7 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
       timeRange,
       toasts,
       todayEnergyKwh,
+      yesterdayEnergyKwh,
       toggleAllChannels,
       toggleChannel,
       totalPowerW,

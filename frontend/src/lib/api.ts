@@ -103,6 +103,45 @@ export async function checkAuthSession(): Promise<{
   }
 }
 
+export interface BackendHistoryResponse {
+  range: string;
+  timezone: string;
+  energy_kwh: number | null;
+  points?: Array<{
+    channel: number;
+    bucket_start: string;
+    bucket_end: string;
+    energy_kwh: number | null;
+    average_power_w: number | null;
+    covered_seconds: number;
+  }>;
+}
+
+export async function fetchBackendHistory(
+  range: "today" | "yesterday" | "7d" | "30d",
+): Promise<BackendHistoryResponse> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  try {
+    const res = await fetch(`/api/backend/history?range=${range}`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    if (res.status === 401) {
+      throw new UnauthorizedError();
+    }
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    return (await res.json()) as BackendHistoryResponse;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function fetchBackendPengukuran(
   limit = 240,
 ): Promise<BackendPengukuranResponse> {

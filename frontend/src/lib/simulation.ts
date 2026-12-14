@@ -31,6 +31,23 @@ export const DEFAULT_CHANNEL_BASE_W: Record<ChannelId, number> = {
   4: 96,
 };
 
+export interface PlnTariffPreset {
+  id: string;
+  label: string;
+  ratePerKwh: number;
+}
+
+// Tarif Tenaga Listrik PLN Rumah Tangga (Permen ESDM No. 7 Tahun 2024)
+export const PLN_TARIFF_PRESETS: PlnTariffPreset[] = [
+  { id: "r1-450", label: "R-1/TR 450 VA (Bersubsidi) — Rp 415/kWh", ratePerKwh: 415 },
+  { id: "r1-900-sub", label: "R-1/TR 900 VA (Bersubsidi) — Rp 605/kWh", ratePerKwh: 605 },
+  { id: "r1-900-rtm", label: "R-1/TR 900 VA RTM (Nonsubsidi) — Rp 1.352/kWh", ratePerKwh: 1352 },
+  { id: "r1-1300", label: "R-1/TR 1.300 VA (Nonsubsidi) — Rp 1.444,70/kWh", ratePerKwh: 1444.7 },
+  { id: "r1-2200", label: "R-1/TR 2.200 VA (Nonsubsidi) — Rp 1.444,70/kWh", ratePerKwh: 1444.7 },
+  { id: "r2-3500", label: "R-2/TR 3.500–5.500 VA — Rp 1.699,53/kWh", ratePerKwh: 1699.53 },
+  { id: "r3-6600", label: "R-3/TR ≥ 6.600 VA — Rp 1.699,53/kWh", ratePerKwh: 1699.53 },
+];
+
 export const DEFAULT_SETTINGS: GridWatchSettings = {
   dataSource: "auto",
   totalThresholdW: 600,
@@ -41,7 +58,7 @@ export const DEFAULT_SETTINGS: GridWatchSettings = {
     4: 150,
   },
   channelNames: { ...DEFAULT_CHANNEL_NAMES },
-  tariffPerKwh: 1500,
+  tariffPerKwh: 1444.7,
   notificationsEnabled: true,
   cooldownSeconds: 30,
 };

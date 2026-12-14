@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useGridWatch } from "@/context/GridWatchContext";
 import type { GridWatchSettings } from "@/types/gridwatch";
+import { PLN_TARIFF_PRESETS } from "@/lib/simulation";
 import { formatWatts } from "@/lib/format";
 import { BellIcon, DownloadIcon } from "@/components/Icons";
 import { ToggleSwitch } from "@/components/ToggleSwitch";
@@ -221,16 +222,55 @@ export default function SettingsPage() {
 
             <div>
               <label
+                htmlFor="pln-tariff-preset"
+                className="block text-[13px] font-semibold text-[#35462F]"
+              >
+                Golongan Tarif PLN (Permen ESDM 7/2024)
+              </label>
+              <select
+                id="pln-tariff-preset"
+                value={
+                  PLN_TARIFF_PRESETS.find(
+                    (p) => Math.abs(p.ratePerKwh - form.tariffPerKwh) < 0.01
+                  )?.id || "custom"
+                }
+                onChange={(e) => {
+                  const chosen = PLN_TARIFF_PRESETS.find(
+                    (p) => p.id === e.target.value
+                  );
+                  if (chosen) {
+                    setForm((prev) => ({
+                      ...prev,
+                      tariffPerKwh: chosen.ratePerKwh,
+                    }));
+                  }
+                }}
+                className="mt-1.5 w-full rounded-xl border border-[#35462F]/20 bg-[#F7F5EF] px-3.5 py-2.5 text-[14px] text-[#242821]"
+              >
+                {PLN_TARIFF_PRESETS.map((preset) => (
+                  <option key={preset.id} value={preset.id}>
+                    {preset.label}
+                  </option>
+                ))}
+                <option value="custom">Tarif Custom (isi manual di samping)</option>
+              </select>
+              <p className="mt-1 text-[12px] text-[#5E655A]">
+                Mengacu pada tarif resmi PLN rumah tangga Tegangan Rendah (R-1/R-2/R-3).
+              </p>
+            </div>
+
+            <div>
+              <label
                 htmlFor="tariff-kwh"
                 className="block text-[13px] font-semibold text-[#35462F]"
               >
-                Tarif Simulasi (Rp per kWh)
+                Tarif Listrik (Rp per kWh)
               </label>
               <input
                 id="tariff-kwh"
                 type="number"
                 min="0"
-                step="50"
+                step="0.01"
                 value={form.tariffPerKwh}
                 onChange={(e) =>
                   setForm((prev) => ({
@@ -241,7 +281,7 @@ export default function SettingsPage() {
                 className="mt-1.5 w-full rounded-xl border border-[#35462F]/20 bg-[#F7F5EF] px-3.5 py-2.5 text-[14px] text-[#242821]"
               />
               <p className="mt-1 text-[12px] text-[#5E655A]">
-                Hanya angka estimasi simulasi, bukan tagihan PLN resmi.
+                Estimasi biaya = Energi Hari Ini (kWh) × Tarif (belum termasuk PPJ daerah).
               </p>
             </div>
           </div>
