@@ -24,10 +24,37 @@ export default function SettingsPage() {
   } = useGridWatch();
 
   const [form, setForm] = useState<GridWatchSettings>(settings);
+  const [selectedPresetId, setSelectedPresetId] = useState<string>(
+    () =>
+      PLN_TARIFF_PRESETS.find(
+        (p) => Math.abs(p.ratePerKwh - settings.tariffPerKwh) < 0.01
+      )?.id ?? "r1-1300"
+  );
   const [savedBanner, setSavedBanner] = useState(false);
 
   useEffect(() => {
-    setForm(settings);
+    const matchedPreset = PLN_TARIFF_PRESETS.find(
+      (p) => Math.abs(p.ratePerKwh - settings.tariffPerKwh) < 0.01
+    );
+    const activePreset =
+      matchedPreset ??
+      PLN_TARIFF_PRESETS.find((p) => p.id === "r1-1300") ??
+      PLN_TARIFF_PRESETS[0];
+
+    setForm({
+      ...settings,
+      tariffPerKwh: activePreset.ratePerKwh,
+    });
+    setSelectedPresetId((prevId) => {
+      const currentPreset = PLN_TARIFF_PRESETS.find((p) => p.id === prevId);
+      if (
+        currentPreset &&
+        Math.abs(currentPreset.ratePerKwh - activePreset.ratePerKwh) < 0.01
+      ) {
+        return prevId;
+      }
+      return activePreset.id;
+    });
   }, [settings]);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -229,16 +256,13 @@ export default function SettingsPage() {
               </label>
               <select
                 id="pln-tariff-preset"
-                value={
-                  PLN_TARIFF_PRESETS.find(
-                    (p) => Math.abs(p.ratePerKwh - form.tariffPerKwh) < 0.01
-                  )?.id || "custom"
-                }
+                value={selectedPresetId}
                 onChange={(e) => {
                   const chosen = PLN_TARIFF_PRESETS.find(
                     (p) => p.id === e.target.value
                   );
                   if (chosen) {
+                    setSelectedPresetId(chosen.id);
                     setForm((prev) => ({
                       ...prev,
                       tariffPerKwh: chosen.ratePerKwh,
@@ -252,7 +276,6 @@ export default function SettingsPage() {
                     {preset.label}
                   </option>
                 ))}
-                <option value="custom">Tarif Custom (isi manual di samping)</option>
               </select>
               <p className="mt-1 text-[12px] text-[#5E655A]">
                 Mengacu pada tarif resmi PLN rumah tangga Tegangan Rendah (R-1/R-2/R-3).
@@ -260,28 +283,27 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label
-                htmlFor="tariff-kwh"
-                className="block text-[13px] font-semibold text-[#35462F]"
-              >
+              <p className="block text-[13px] font-semibold text-[#35462F]">
                 Tarif Listrik (Rp per kWh)
-              </label>
-              <input
-                id="tariff-kwh"
-                type="number"
-                min="0"
-                step="0.01"
-                value={form.tariffPerKwh}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    tariffPerKwh: Math.max(0, Number(e.target.value) || 0),
-                  }))
-                }
-                className="mt-1.5 w-full rounded-xl border border-[#35462F]/20 bg-[#F7F5EF] px-3.5 py-2.5 text-[14px] text-[#242821]"
-              />
+              </p>
+              <div
+                aria-label="Tarif listrik resmi PLN per kWh"
+                className="mt-1.5 flex items-center justify-between rounded-xl border border-[#35462F]/15 bg-[#F7F5EF]/80 px-3.5 py-2.5 text-[14px] text-[#242821]"
+              >
+                <span className="font-semibold">
+                  Rp{" "}
+                  {form.tariffPerKwh.toLocaleString("id-ID", {
+                    minimumFractionDigits: form.tariffPerKwh % 1 === 0 ? 0 : 2,
+                    maximumFractionDigits: 2,
+                  })}
+                  /kWh
+                </span>
+                <span className="rounded-full bg-[#E3E9DA] px-2.5 py-0.5 text-[11px] font-semibold text-[#35462F]">
+                  Standar PLN
+                </span>
+              </div>
               <p className="mt-1 text-[12px] text-[#5E655A]">
-                Estimasi biaya = Energi Hari Ini (kWh) × Tarif (belum termasuk PPJ daerah).
+                Otomatis mengikuti golongan PLN yang dipilih. Estimasi biaya = Energi Hari Ini (kWh) × Tarif (belum termasuk PPJ daerah).
               </p>
             </div>
           </div>
