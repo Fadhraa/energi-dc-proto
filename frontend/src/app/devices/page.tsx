@@ -17,10 +17,7 @@ import {
   WifiOffIcon,
 } from "@/components/Icons";
 import { ToggleSwitch } from "@/components/ToggleSwitch";
-import {
-  CHANNEL_LINE_COLORS,
-  MultiChannelChart,
-} from "@/components/MultiChannelChart";
+import { CHANNEL_LINE_COLORS } from "@/components/MultiChannelChart";
 
 const CHANNEL_IDS: ChannelId[] = [1, 2, 3, 4];
 
@@ -206,9 +203,6 @@ const AllChannelConfigForm = React.memo(function AllChannelConfigForm({
 export default function DevicesPage() {
   const {
     channels,
-    chartSeries,
-    timeRange,
-    setTimeRange,
     deviceStatus,
     connectionState,
     isSimulation,
@@ -245,8 +239,8 @@ export default function DevicesPage() {
             Pemantauan & Kontrol Kanal
           </h1>
           <p className="mt-1 text-[14px] text-gw-text-header-muted">
-            Pantau keempat kanal sekaligus, bandingkan tren grafiknya, dan atur
-            batas daya dalam satu halaman.
+            Pantau keempat kanal secara real-time, kontrol relay, dan atur nama
+            serta batas daya tiap perangkat.
           </p>
         </div>
 
@@ -403,16 +397,7 @@ export default function DevicesPage() {
         })}
       </section>
 
-      {/* Row 2: Unified 4-Line Power History Chart */}
-      <MultiChannelChart
-        data={chartSeries}
-        timeRange={timeRange}
-        onRangeChange={setTimeRange}
-        channelNames={settings.channelNames}
-        height={250}
-      />
-
-      {/* Row 3: Full-Width Channel Name & Threshold Form */}
+      {/* Row 2: Full-Width Channel Name & Threshold Form */}
       <AllChannelConfigForm
         channelNames={settings.channelNames}
         channelThresholds={settings.channelThresholds}

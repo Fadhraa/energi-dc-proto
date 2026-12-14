@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { useGridWatch } from "@/context/GridWatchContext";
 import { formatDateTimeWIB, formatKwh, formatWatts } from "@/lib/format";
 import { DownloadIcon } from "@/components/Icons";
-import { PowerChart } from "@/components/PowerChart";
+import { MultiChannelChart } from "@/components/MultiChannelChart";
 
 export default function HistoryPage() {
   const {
@@ -85,11 +85,13 @@ export default function HistoryPage() {
         </button>
       </div>
 
-      <PowerChart
+      <MultiChannelChart
         data={chartSeries}
         timeRange={timeRange}
         onRangeChange={setTimeRange}
-        thresholdW={settings.totalThresholdW}
+        channelNames={settings.channelNames}
+        totalThresholdW={settings.totalThresholdW}
+        channelThresholds={settings.channelThresholds}
         height={260}
       />
 

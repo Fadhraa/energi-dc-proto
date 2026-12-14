@@ -2,9 +2,12 @@
 
 import React, { useMemo, useState } from "react";
 import {
+  Area,
+  AreaChart,
   CartesianGrid,
   Line,
   LineChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -21,11 +24,15 @@ export const CHANNEL_LINE_COLORS: Record<ChannelId, string> = {
   4: "#8FA876", // Sage (Kanal 4)
 };
 
+type ViewMode = "total" | "all" | ChannelId;
+
 interface MultiChannelChartProps {
   data: PowerPoint[];
   timeRange: TimeRange;
   onRangeChange: (range: TimeRange) => void;
   channelNames: Record<ChannelId, string>;
+  totalThresholdW?: number;
+  channelThresholds?: Record<ChannelId, number>;
   height?: number;
 }
 
@@ -47,29 +54,75 @@ export const MultiChannelChart = React.memo(function MultiChannelChart({
   timeRange,
   onRangeChange,
   channelNames,
-  height = 250,
+  totalThresholdW,
+  channelThresholds,
+  height = 260,
 }: MultiChannelChartProps) {
-  const [hidden, setHidden] = useState<Partial<Record<ChannelId, boolean>>>({});
+  const [viewMode, setViewMode] = useState<ViewMode>("total");
 
-  const toggleLine = (id: ChannelId) => {
-    setHidden((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
+  const activeThreshold = useMemo(() => {
+    if (viewMode === "total") return totalThresholdW;
+    if (viewMode === "all") return undefined;
+    return channelThresholds?.[viewMode];
+  }, [viewMode, totalThresholdW, channelThresholds]);
+
+  const singleConfig = useMemo(() => {
+    if (viewMode === "total") {
+      return {
+        dataKey: "totalW" as keyof PowerPoint,
+        label: "Total Daya",
+        color: "#526B42",
+        gradientId: "gwHistoryTotalFill",
+      };
+    }
+    if (viewMode !== "all") {
+      const meta = CHANNELS_META.find((c) => c.id === viewMode)!;
+      return {
+        dataKey: meta.dataKey,
+        label: `K${viewMode}: ${channelNames[viewMode]}`,
+        color: CHANNEL_LINE_COLORS[viewMode],
+        gradientId: `gwHistoryCh${viewMode}Fill`,
+      };
+    }
+    return null;
+  }, [viewMode, channelNames]);
 
   const yMax = useMemo(() => {
     let peak = 50;
-    for (const pt of data) {
-      if (!hidden[1] && pt.ch1W > peak) peak = pt.ch1W;
-      if (!hidden[2] && pt.ch2W > peak) peak = pt.ch2W;
-      if (!hidden[3] && pt.ch3W > peak) peak = pt.ch3W;
-      if (!hidden[4] && pt.ch4W > peak) peak = pt.ch4W;
+    if (viewMode === "total") {
+      for (const pt of data) {
+        if (pt.totalW > peak) peak = pt.totalW;
+      }
+      if (activeThreshold && activeThreshold > peak) peak = activeThreshold;
+    } else if (viewMode === "all") {
+      for (const pt of data) {
+        if (pt.ch1W > peak) peak = pt.ch1W;
+        if (pt.ch2W > peak) peak = pt.ch2W;
+        if (pt.ch3W > peak) peak = pt.ch3W;
+        if (pt.ch4W > peak) peak = pt.ch4W;
+      }
+    } else {
+      const key = CHANNELS_META.find((c) => c.id === viewMode)!.dataKey;
+      for (const pt of data) {
+        const val = Number(pt[key] ?? 0);
+        if (val > peak) peak = val;
+      }
+      if (activeThreshold && activeThreshold > peak) peak = activeThreshold;
     }
     const step = peak > 100 ? 50 : 10;
     return Math.ceil((peak * 1.12) / step) * step;
-  }, [data, hidden]);
+  }, [data, viewMode, activeThreshold]);
+
+  const title =
+    viewMode === "total"
+      ? "Penggunaan Daya Keseluruhan (W)"
+      : viewMode === "all"
+        ? "Perbandingan Daya 4 Kanal (W)"
+        : `Penggunaan Daya — K${viewMode}: ${channelNames[viewMode]} (W)`;
 
   return (
     <section
-      aria-label="Grafik penggunaan daya 4 kanal"
+      aria-label={title}
       className="gw-glass-kpi flex flex-col justify-between p-5 sm:p-6"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -78,7 +131,7 @@ export const MultiChannelChart = React.memo(function MultiChannelChart({
             <ChartBarIcon size={24} />
           </span>
           <h2 className="font-serif-display text-[21px] leading-tight text-gw-text-glass sm:text-[24px]">
-            Riwayat Penggunaan 4 Kanal (W)
+            {title}
           </h2>
         </div>
 
@@ -109,21 +162,54 @@ export const MultiChannelChart = React.memo(function MultiChannelChart({
         </div>
       </div>
 
-      {/* Clickable Legend Pills */}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      {/* Mode & Channel Selector Pills */}
+      <div
+        role="tablist"
+        aria-label="Pilih tampilan daya keseluruhan atau kanal"
+        className="mb-3 flex flex-wrap items-center gap-2"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={viewMode === "total"}
+          onClick={() => setViewMode("total")}
+          className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3.5 py-1 text-[12px] font-semibold transition-colors ${
+            viewMode === "total"
+              ? "border-[#526B42] bg-[#526B42] text-[#F7F5EF] shadow-xs"
+              : "border-white/55 bg-[#F7F5EF]/60 text-[#35462F] hover:bg-[#F7F5EF]/85"
+          }`}
+        >
+          Total Daya
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={viewMode === "all"}
+          onClick={() => setViewMode("all")}
+          className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3.5 py-1 text-[12px] font-semibold transition-colors ${
+            viewMode === "all"
+              ? "border-[#526B42] bg-[#526B42] text-[#F7F5EF] shadow-xs"
+              : "border-white/55 bg-[#F7F5EF]/60 text-[#35462F] hover:bg-[#F7F5EF]/85"
+          }`}
+        >
+          Semua 4 Kanal
+        </button>
+
         {CHANNELS_META.map(({ id }) => {
-          const isHidden = Boolean(hidden[id]);
+          const active = viewMode === id;
           const color = CHANNEL_LINE_COLORS[id];
           return (
             <button
               key={id}
               type="button"
-              aria-pressed={!isHidden}
-              onClick={() => toggleLine(id)}
-              className={`inline-flex min-h-[32px] items-center gap-2 rounded-full border px-3 py-1 text-[12px] font-semibold transition-opacity ${
-                isHidden
-                  ? "border-white/30 bg-[#F7F5EF]/35 text-[#5E655A] opacity-55"
-                  : "border-white/65 bg-[#F7F5EF]/80 text-[#242821]"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setViewMode(id)}
+              className={`inline-flex min-h-[32px] items-center gap-2 rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors ${
+                active
+                  ? "border-[#35462F]/40 bg-[#F7F5EF] text-[#242821] shadow-xs ring-1 ring-[#526B42]/35"
+                  : "border-white/45 bg-[#F7F5EF]/55 text-[#35462F] hover:bg-[#F7F5EF]/80"
               }`}
             >
               <span
@@ -147,7 +233,7 @@ export const MultiChannelChart = React.memo(function MultiChannelChart({
             Pilih rentang waktu lain atau aktifkan Mode Simulasi di Pengaturan.
           </p>
         </div>
-      ) : (
+      ) : viewMode === "all" ? (
         <div className="w-full" style={{ height }}>
           <ResponsiveContainer
             width="100%"
@@ -209,27 +295,135 @@ export const MultiChannelChart = React.memo(function MultiChannelChart({
                   );
                 }}
               />
-              {CHANNELS_META.map(({ id, dataKey }) =>
-                hidden[id] ? null : (
-                  <Line
-                    key={id}
-                    type="monotone"
-                    dataKey={dataKey}
-                    name={channelNames[id]}
-                    stroke={CHANNEL_LINE_COLORS[id]}
-                    strokeWidth={2.25}
-                    dot={false}
-                    activeDot={{
-                      r: 4.5,
-                      fill: "#F7F5EF",
-                      stroke: CHANNEL_LINE_COLORS[id],
-                      strokeWidth: 2,
-                    }}
-                    isAnimationActive={false}
-                  />
-                )
-              )}
+              {CHANNELS_META.map(({ id, dataKey }) => (
+                <Line
+                  key={id}
+                  type="monotone"
+                  dataKey={dataKey}
+                  name={channelNames[id]}
+                  stroke={CHANNEL_LINE_COLORS[id]}
+                  strokeWidth={2.25}
+                  dot={false}
+                  activeDot={{
+                    r: 4.5,
+                    fill: "#F7F5EF",
+                    stroke: CHANNEL_LINE_COLORS[id],
+                    strokeWidth: 2,
+                  }}
+                  isAnimationActive={false}
+                />
+              ))}
             </LineChart>
+          </ResponsiveContainer>
+        </div>
+      ) : (
+        <div className="w-full" style={{ height }}>
+          <ResponsiveContainer
+            width="100%"
+            height="100%"
+            minHeight={height}
+            debounce={60}
+          >
+            <AreaChart
+              data={data}
+              margin={{ top: 14, right: 12, left: -12, bottom: 4 }}
+            >
+              <defs>
+                <linearGradient
+                  id={singleConfig!.gradientId}
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="1"
+                >
+                  <stop
+                    offset="5%"
+                    stopColor={singleConfig!.color}
+                    stopOpacity={0.34}
+                  />
+                  <stop
+                    offset="95%"
+                    stopColor={singleConfig!.color}
+                    stopOpacity={0.04}
+                  />
+                </linearGradient>
+              </defs>
+              <CartesianGrid
+                strokeDasharray="3 4"
+                vertical={false}
+                stroke="rgba(53, 70, 47, 0.14)"
+              />
+              <XAxis
+                dataKey="label"
+                axisLine={false}
+                tickLine={false}
+                tick={{ fill: "#35462F", fontSize: 12 }}
+                minTickGap={22}
+              />
+              <YAxis
+                domain={[0, yMax]}
+                axisLine={false}
+                tickLine={false}
+                tick={{ fill: "#35462F", fontSize: 12 }}
+                width={48}
+              />
+              <Tooltip
+                content={({ active, payload, label }) => {
+                  if (!active || !payload || !payload.length) return null;
+                  const val = Number(payload[0].value ?? 0);
+                  const overLimit =
+                    activeThreshold && activeThreshold > 0 && val > activeThreshold;
+                  return (
+                    <div className="rounded-2xl border border-white/75 bg-[#F7F5EF]/95 px-3.5 py-2 shadow-md backdrop-blur-md">
+                      <p className="text-[12px] font-medium text-[#5E655A]">
+                        {label} WIB · {singleConfig!.label}
+                      </p>
+                      <p
+                        className={`tabular-nums text-[15px] font-semibold ${
+                          overLimit ? "text-[#B83220]" : "text-[#242821]"
+                        }`}
+                      >
+                        {formatWatts(val)}
+                      </p>
+                      {overLimit && (
+                        <p className="text-[11px] font-medium text-[#B83220]">
+                          Melewati batas {formatWatts(activeThreshold)}
+                        </p>
+                      )}
+                    </div>
+                  );
+                }}
+              />
+              {activeThreshold && activeThreshold > 0 && (
+                <ReferenceLine
+                  y={activeThreshold}
+                  stroke="#C4963D"
+                  strokeDasharray="5 5"
+                  strokeWidth={1.5}
+                  label={{
+                    value: `Batas ${formatWatts(activeThreshold)}`,
+                    position: "insideTopRight",
+                    fill: "#6F531D",
+                    fontSize: 11,
+                    fontWeight: 600,
+                  }}
+                />
+              )}
+              <Area
+                type="monotone"
+                dataKey={singleConfig!.dataKey}
+                stroke={singleConfig!.color}
+                strokeWidth={2.5}
+                fill={`url(#${singleConfig!.gradientId})`}
+                activeDot={{
+                  r: 5.5,
+                  fill: "#F7F5EF",
+                  stroke: singleConfig!.color,
+                  strokeWidth: 2.5,
+                }}
+                isAnimationActive={false}
+              />
+            </AreaChart>
           </ResponsiveContainer>
         </div>
       )}
