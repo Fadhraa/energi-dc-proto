@@ -17,11 +17,76 @@ import {
   type PendingTelegramBatch,
   type TelegramUpdate,
 } from './telegram.js';
-import type { AppOptions, BackendEnv, RequestHandler } from './types.js';
+import type { AppOptions, BackendEnv, RelayReports, RelayTarget, RequestHandler } from './types.js';
 import { handleFeatureRoute, runEngine } from './features.js';
 
 const DEFAULT_ORIGINS =
   'https://gridwatch-frontend-omega.vercel.app,https://frontend-ten-rho-31.vercel.app,http://localhost:3000,http://localhost:3001';
+
+// Default wire map swaps logical relay1 <-> hardware relay3 because
+// hardware Kanal 1 (Dinamo, INA219 0x40) is physically switched by ESP32 relay3 (GPIO26).
+// Override via env RELAY_WIRE_MAP="1:1,2:2,3:3,4:4" after rewiring or reflashing ESP32.
+const DEFAULT_RELAY_WIRE_MAP = '1:3,2:2,3:1,4:4';
+
+function parseRelayWireMap(raw?: string): {
+  logicalToWire: Record<RelayTarget, RelayTarget>;
+  wireToLogical: Record<RelayTarget, RelayTarget>;
+} {
+  const logicalToWire: Record<RelayTarget, RelayTarget> = {
+    relay1: 'relay1',
+    relay2: 'relay2',
+    relay3: 'relay3',
+    relay4: 'relay4',
+  };
+  const spec = (raw ?? DEFAULT_RELAY_WIRE_MAP).trim();
+  const entries = spec ? spec.split(',') : [];
+  const parsed: Partial<Record<RelayTarget, RelayTarget>> = {};
+  const usedWires = new Set<RelayTarget>();
+  let valid = entries.length > 0;
+  for (const entry of entries) {
+    const match = /^\s*([1-4])\s*:\s*([1-4])\s*$/.exec(entry);
+    if (!match) {
+      valid = false;
+      break;
+    }
+    const lKey = `relay${match[1]}` as RelayTarget;
+    const wKey = `relay${match[2]}` as RelayTarget;
+    if (parsed[lKey] || usedWires.has(wKey)) {
+      valid = false;
+      break;
+    }
+    parsed[lKey] = wKey;
+    usedWires.add(wKey);
+  }
+  if (valid && usedWires.size === 4) {
+    Object.assign(logicalToWire, parsed);
+  }
+  const wireToLogical = {} as Record<RelayTarget, RelayTarget>;
+  for (const [lKey, wKey] of Object.entries(logicalToWire) as Array<[RelayTarget, RelayTarget]>) {
+    wireToLogical[wKey] = lKey;
+  }
+  return { logicalToWire, wireToLogical };
+}
+
+function remapRelayReports(reports: RelayReports, map: Record<RelayTarget, RelayTarget>): RelayReports {
+  const out: RelayReports = {};
+  for (const [key, value] of Object.entries(reports) as Array<[RelayTarget, boolean | undefined]>) {
+    if (typeof value === 'boolean') {
+      out[map[key] ?? key] = value;
+    }
+  }
+  return out;
+}
+
+function remapCommandObject(commands: unknown, map: Record<RelayTarget, RelayTarget>): unknown {
+  if (!commands || typeof commands !== 'object' || Array.isArray(commands)) return commands;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(commands as Record<string, unknown>)) {
+    const mappedKey = key in map ? map[key as RelayTarget] : key;
+    out[mappedKey] = value;
+  }
+  return out;
+}
 
 async function jsonBody(request: Request): Promise<Record<string, unknown>> {
   if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
@@ -234,7 +299,12 @@ export function createApp({
         if (!same(request.headers.get('x-device-token') || '', env.DEVICE_TOKEN)) {
           throw new ApiError(401, 'tidak_diizinkan');
         }
-        const reading = validateReading(await jsonBody(request));
+        const relayMap = parseRelayWireMap(env.RELAY_WIRE_MAP);
+        const rawReading = validateReading(await jsonBody(request));
+        const reading = {
+          ...rawReading,
+          relay_on: remapRelayReports(rawReading.relay_on, relayMap.wireToLogical),
+        };
         const ingestResult = (await db.rpc('dc_ingest', { p_body: reading })) as Record<string, unknown>;
         const botToken = env.TELEGRAM_BOT_TOKEN?.trim();
         if (botToken) {
@@ -272,7 +342,10 @@ export function createApp({
         } catch (engineError) {
           logger.error(id, 'engine_failed', engineError instanceof Error ? engineError.message : 'unknown');
         }
-        return respond(ingestResult);
+        return respond({
+          ...ingestResult,
+          perintah: remapCommandObject(ingestResult.perintah, relayMap.logicalToWire),
+        });
       }
 
       if (path === '/api/perintah') {

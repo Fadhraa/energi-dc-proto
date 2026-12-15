@@ -483,3 +483,53 @@ test('ingest dispatches Telegram alert and still returns 200 if Telegram fails',
   assert.equal(resilientRes.status, 200);
   assert.equal(marked.length, 1);
 });
+
+test('ingest remaps relay1 <-> relay3 bidirectionally by default and respects RELAY_WIRE_MAP override', async () => {
+  let capturedBody = null;
+  const mapDb = {
+    rpc: async (name, params = {}) => {
+      if (name === 'dc_ingest') {
+        capturedBody = params.p_body;
+        return {
+          ok: true,
+          perintah: { led: false, relay1: true, relay2: false, relay3: false, relay4: false },
+        };
+      }
+      return { ok: true };
+    },
+  };
+
+  const defaultMapApp = createApp({ env, db: mapDb, logger: { error: () => {} } });
+  const wirePayload = {
+    kanal: [{ ch: 1, v: 4.99, i: 0.13, p: 0.64 }],
+    led_on: false,
+    relay_on: { relay1: false, relay2: false, relay3: true, relay4: false },
+  };
+  const resDefault = await defaultMapApp(new Request('https://api.test/api/ingest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Device-Token': env.DEVICE_TOKEN },
+    body: JSON.stringify(wirePayload),
+  }));
+  assert.equal(resDefault.status, 200);
+  // Incoming wire relay3=true is stored as logical relay1=true
+  assert.deepEqual(capturedBody.relay_on, { relay1: true, relay2: false, relay3: false, relay4: false });
+  // Outgoing logical relay1=true is sent to ESP32 as wire relay3=true
+  const bodyDefault = await resDefault.json();
+  assert.deepEqual(bodyDefault.perintah, { led: false, relay1: false, relay2: false, relay3: true, relay4: false });
+
+  // Overriding RELAY_WIRE_MAP="1:1,2:2,3:3,4:4" restores 1-to-1 identity mapping
+  const identityApp = createApp({
+    env: { ...env, RELAY_WIRE_MAP: '1:1,2:2,3:3,4:4' },
+    db: mapDb,
+    logger: { error: () => {} },
+  });
+  const resIdentity = await identityApp(new Request('https://api.test/api/ingest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Device-Token': env.DEVICE_TOKEN },
+    body: JSON.stringify(wirePayload),
+  }));
+  assert.equal(resIdentity.status, 200);
+  assert.deepEqual(capturedBody.relay_on, { relay1: false, relay2: false, relay3: true, relay4: false });
+  const bodyIdentity = await resIdentity.json();
+  assert.deepEqual(bodyIdentity.perintah, { led: false, relay1: true, relay2: false, relay3: false, relay4: false });
+});
