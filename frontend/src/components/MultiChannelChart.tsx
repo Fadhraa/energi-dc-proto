@@ -270,7 +270,7 @@ export const MultiChannelChart = React.memo(function MultiChannelChart({
                   return (
                     <div className="min-w-[175px] rounded-2xl border border-white/75 bg-[#F7F5EF]/95 px-3.5 py-2.5 shadow-md">
                       <p className="mb-1.5 text-[12px] font-semibold text-[#5E655A]">
-                        {label} WIB
+                        {timeRange === "today" ? `${label} WIB` : label}
                       </p>
                       <ul className="space-y-1 text-[13px]">
                         {payload.map((entry) => (
@@ -376,7 +376,7 @@ export const MultiChannelChart = React.memo(function MultiChannelChart({
                   return (
                     <div className="rounded-2xl border border-white/75 bg-[#F7F5EF]/95 px-3.5 py-2 shadow-md backdrop-blur-md">
                       <p className="text-[12px] font-medium text-[#5E655A]">
-                        {label} WIB · {singleConfig!.label}
+                        {timeRange === "today" ? `${label} WIB` : label} · {singleConfig!.label}
                       </p>
                       <p
                         className={`tabular-nums text-[15px] font-semibold ${

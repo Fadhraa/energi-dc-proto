@@ -142,7 +142,7 @@ export const PowerChart = React.memo(function PowerChart({
                   return (
                     <div className="rounded-2xl border border-white/75 bg-[#F7F5EF]/95 px-3.5 py-2 shadow-md backdrop-blur-md">
                       <p className="text-[12px] font-medium text-[#5E655A]">
-                        {label} WIB
+                        {timeRange === "today" ? `${label} WIB` : label}
                       </p>
                       <p
                         className={`tabular-nums text-[15px] font-semibold ${

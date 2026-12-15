@@ -36,6 +36,7 @@ import {
   fetchBackendHistory,
   fetchBackendPengukuran,
   logoutSession,
+  mapBackendHistoryToSeries,
   mapBackendToState,
   saveBackendSettings,
   sendBackendRelayCommand,
@@ -141,6 +142,10 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
     createInitialSimChannels(DEFAULT_SETTINGS)
   );
   const [liveSeries, setLiveSeries] = useState<PowerPoint[]>([]);
+  const [liveHistoryByRange, setLiveHistoryByRange] = useState<{
+    "7d": PowerPoint[];
+    "30d": PowerPoint[];
+  }>({ "7d": [], "30d": [] });
   const [todayEnergyKwh, setTodayEnergyKwh] = useState<number>(0);
   const [yesterdayEnergyKwh, setYesterdayEnergyKwh] = useState<number>(0);
   const [deviceStatus, setDeviceStatus] = useState<DeviceStatus>({
@@ -175,6 +180,7 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
   const clearSensitiveState = useCallback(() => {
     setUser(null);
     setLiveSeries([]);
+    setLiveHistoryByRange({ "7d": [], "30d": [] });
     setAlerts([]);
     setActivities([]);
     setChannels(createInitialSimChannels(DEFAULT_SETTINGS));
@@ -606,9 +612,11 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
     const cfg = settingsRef.current;
     if (cfg.dataSource === "simulation") return;
     try {
-      const [todayRes, yesterdayRes] = await Promise.all([
+      const [todayRes, yesterdayRes, res7d, res30d] = await Promise.all([
         fetchBackendHistory("today"),
         fetchBackendHistory("yesterday"),
+        fetchBackendHistory("7d"),
+        fetchBackendHistory("30d"),
       ]);
       const todayVal = Number(todayRes.energy_kwh ?? 0);
       const yesterdayVal = Number(yesterdayRes.energy_kwh ?? 0);
@@ -616,6 +624,10 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
       setYesterdayEnergyKwh(
         Number.isFinite(yesterdayVal) && yesterdayVal >= 0 ? yesterdayVal : 0
       );
+      setLiveHistoryByRange({
+        "7d": mapBackendHistoryToSeries(res7d, "7d"),
+        "30d": mapBackendHistoryToSeries(res30d, "30d"),
+      });
     } catch (err) {
       if (err instanceof UnauthorizedError) {
         handleUnauthorized();
@@ -634,8 +646,8 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
   }, [authStatus, isHydrated, protectedRoute, settings.dataSource, syncEnergyHistory]);
 
   const isSimulation =
-    connectionState === "simulation" ||
-    (connectionState === "browser_offline" && settings.dataSource !== "live");
+    settings.dataSource !== "live" &&
+    (connectionState === "simulation" || connectionState === "browser_offline");
 
   const toggleChannel = useCallback(
     async (channelId: ChannelId) => {
@@ -918,11 +930,14 @@ export function GridWatchProvider({ children }: { children: React.ReactNode }) {
   }, [todayEnergyKwh, settings.tariffPerKwh]);
 
   const chartSeries = useMemo(() => {
-    if (!isSimulation && liveSeries.length > 0 && timeRange === "today") {
+    if (isSimulation) {
+      return buildSimulatedSeries(timeRange, channels);
+    }
+    if (timeRange === "today") {
       return liveSeries;
     }
-    return buildSimulatedSeries(timeRange, channels);
-  }, [channels, isSimulation, liveSeries, timeRange]);
+    return liveHistoryByRange[timeRange];
+  }, [channels, isSimulation, liveHistoryByRange, liveSeries, timeRange]);
 
   const unreadAlertsCount = useMemo(
     () => alerts.filter((a) => !a.resolved).length,

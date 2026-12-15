@@ -348,6 +348,103 @@ export function mapBackendToState(
   };
 }
 
+export function mapBackendHistoryToSeries(
+  response: BackendHistoryResponse,
+  range: "7d" | "30d",
+): PowerPoint[] {
+  const points = Array.isArray(response.points) ? response.points : [];
+  if (points.length === 0) return [];
+
+  const byBucket = new Map<
+    string,
+    {
+      ch: Record<ChannelId, number>;
+      energyKwh: number;
+      coveredSeconds: number;
+    }
+  >();
+
+  let hasAnyData = false;
+
+  for (const pt of points) {
+    const ch = pt.channel as ChannelId;
+    if (ch < 1 || ch > 4 || !pt.bucket_start) continue;
+    let bucket = byBucket.get(pt.bucket_start);
+    if (!bucket) {
+      bucket = {
+        ch: { 1: 0, 2: 0, 3: 0, 4: 0 },
+        energyKwh: 0,
+        coveredSeconds: 0,
+      };
+      byBucket.set(pt.bucket_start, bucket);
+    }
+
+    const avgW =
+      typeof pt.average_power_w === "number" &&
+      Number.isFinite(pt.average_power_w)
+        ? Math.max(0, pt.average_power_w)
+        : 0;
+    const kwh =
+      typeof pt.energy_kwh === "number" && Number.isFinite(pt.energy_kwh)
+        ? Math.max(0, pt.energy_kwh)
+        : 0;
+    const covered =
+      typeof pt.covered_seconds === "number" &&
+      Number.isFinite(pt.covered_seconds)
+        ? Math.max(0, pt.covered_seconds)
+        : 0;
+
+    bucket.ch[ch] = Number(avgW.toFixed(2));
+    bucket.energyKwh += kwh;
+    bucket.coveredSeconds += covered;
+    if (covered > 0 || avgW > 0 || kwh > 0) {
+      hasAnyData = true;
+    }
+  }
+
+  if (!hasAnyData) return [];
+
+  const sorted = Array.from(byBucket.entries()).sort(
+    ([a], [b]) => Date.parse(a) - Date.parse(b),
+  );
+
+  const fmt7d = new Intl.DateTimeFormat("id-ID", {
+    weekday: "short",
+    day: "numeric",
+    timeZone: "Asia/Jakarta",
+  });
+  const fmt30d = new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    timeZone: "Asia/Jakarta",
+  });
+
+  return sorted.map(([bucketStart, bucket]) => {
+    const date = new Date(bucketStart);
+    const label = Number.isNaN(date.getTime())
+      ? bucketStart
+      : range === "7d"
+        ? fmt7d.format(date)
+        : fmt30d.format(date);
+    const ch1W = bucket.ch[1];
+    const ch2W = bucket.ch[2];
+    const ch3W = bucket.ch[3];
+    const ch4W = bucket.ch[4];
+    const totalW = Number((ch1W + ch2W + ch3W + ch4W).toFixed(2));
+
+    return {
+      label,
+      timestamp: bucketStart,
+      totalW,
+      ch1W,
+      ch2W,
+      ch3W,
+      ch4W,
+      energyKwh: Number(bucket.energyKwh.toFixed(4)),
+    };
+  });
+}
+
 export interface TelegramStatus {
   configured: boolean;
   connected: boolean;
